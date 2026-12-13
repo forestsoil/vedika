@@ -48,14 +48,16 @@ let catalog=[],data={};
 
 const map=new maplibregl.Map({container:"map",center:[82.5,22.5],zoom:3.6,
  style:{version:8,sources:{osm:{type:"raster",tileSize:256,attribution:"&copy; OpenStreetMap contributors",
-  tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"]}},layers:[{id:"osm",type:"raster",source:"osm",paint:{"raster-saturation":-.6,"raster-opacity":.8}}]}});
+  tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"]}},layers:[{id:"bg",type:"background",paint:{"background-color":"#dfe5e9"}},{id:"osm",type:"raster",source:"osm",minzoom:7,paint:{"raster-saturation":-.6,"raster-opacity":.8}}]}});
 map.addControl(new maplibregl.NavigationControl());
+map.getContainer().insertAdjacentHTML("beforeend",'<div style="position:absolute;left:6px;bottom:22px;z-index:2;font-size:11px;background:rgba(255,255,255,.85);color:#1c2530;padding:2px 6px;border-radius:3px;max-width:60%">India outline: data/india.geojson (source to be confirmed). Illustrative only; not an authoritative boundary.</div>');
 const IMG={esri:{tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],maxzoom:19,attr:"Imagery &copy; Esri, Maxar, Earthstar Geographics"},
  s2:{tiles:["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"],maxzoom:14,attr:"Sentinel-2 cloudless by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)"},
  bh:{tiles:["https://bhuvanmaps.nrsc.gov.in/bhuvan_ras3/server/rest/services/World_Imagery/MapServer/WMTS?service=WMTS&version=1.0.0&request=GetTile&layer=HYDImagery&style=default&tilematrixSet=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/jpeg"],maxzoom:17,attr:"Imagery &copy; ISRO NRSC Bhuvan"}};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function setBase(k){["esri","s2","bh"].forEach(i=>{if(map.getLayer("img-"+i))map.setLayoutProperty("img-"+i,"visibility",k==i?"visible":"none")});
- map.setPaintProperty("osm","raster-opacity",k=="osm"||k=="auto0"?.8:0)}
+ map.setPaintProperty("osm","raster-opacity",k=="osm"||k=="auto0"?.8:0);
+ if(map.getLayer("india-fill"))map.setLayoutProperty("india-fill","visibility",k=="osm"||k=="auto0"?"visible":"none")}
 
 function parseCSV(t){const rows=[];let r=[],c="",q=false;
  for(let i=0;i<t.length;i++){const ch=t[i];
@@ -66,13 +68,15 @@ function parseCSV(t){const rows=[];let r=[],c="",q=false;
  const h=rows.shift();return rows.filter(x=>x.length==h.length).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]])))}
 
 async function load(){
- const [s,d,v,c]=await Promise.all(["wb_state.geojson","wb_districts.geojson","villages_darjiling.geojson"].map(f=>fetch("data/"+f).then(r=>r.json()))
-  .concat(fetch("data/catalog_demo.csv").then(r=>r.text())));
- data={s,d,v};catalog=parseCSV(c);
+ const [s,d,v,ind,c]=await Promise.all(["wb_state.geojson","wb_districts.geojson","villages_darjiling.geojson"].map(f=>fetch("data/"+f).then(r=>r.json()))
+  .concat(fetch("data/india.geojson").then(r=>r.json()).catch(()=>null),fetch("data/catalog_demo.csv").then(r=>r.text())));
+ data={s,d,v,i:ind};catalog=parseCSV(c);
  fetch("data/bhuvan_layer_tree.json").then(r=>r.json()).then(t=>{SERVERS=t.servers||{};TREE=t.tree||t;renderTree()}).catch(e=>{console.error("layer tree failed:",e);document.getElementById("tcount").textContent="(layer tree failed to load: "+e.message+")"});
  for(const k of ["esri","s2","bh"]){map.addSource("img-"+k,{type:"raster",tileSize:256,tiles:IMG[k].tiles,maxzoom:IMG[k].maxzoom,attribution:IMG[k].attr});
   map.addLayer({id:"img-"+k,type:"raster",source:"img-"+k,layout:{visibility:"none"}},"osm")}
  document.getElementById("bm").onchange=e=>{const v=e.target.value;setBase(v=="auto"?"auto0":v)};
+ if(ind){map.addSource("india",{type:"geojson",data:ind});
+  map.addLayer({id:"india-fill",type:"fill",source:"india",maxzoom:7,paint:{"fill-color":"#f7f9fa","fill-opacity":.95}})}
  map.addSource("state",{type:"geojson",data:s});
  map.addSource("dist",{type:"geojson",data:d,promoteId:"district"});
  map.addSource("vill",{type:"geojson",data:v,generateId:true});
@@ -84,6 +88,7 @@ async function load(){
  map.addLayer({id:"vill-fill",type:"fill",source:"vill",layout:{visibility:"none"},paint:{"fill-color":"#2f7fc1","fill-opacity":.2}});
  map.addLayer({id:"vill-line",type:"line",source:"vill",layout:{visibility:"none"},paint:{"line-color":"#1b4f7c","line-width":.7}});
  map.addLayer({id:"vill-hl",type:"line",source:"vill",layout:{visibility:"none"},filter:["==","village",""],paint:{"line-color":"#d98e04","line-width":3}});
+ if(ind)map.addLayer({id:"india-line",type:"line",source:"india",paint:{"line-color":"#1c2530","line-width":1.4}});
  map.on("click","state-fill",()=>go(1));
  map.on("click","dist-fill",e=>{const n=e.features[0].properties.district;
   if(String(n).toLowerCase().includes("darj"))go(2);else show(`<div class="card"><b>${esc(n)}</b><span class="m">Only Darjiling is loaded in this demo.</span></div>`)});
@@ -107,7 +112,7 @@ function go(l){
  vis("dist-fill",l==1);vis("dist-line",l>=1&&l<=2);
  vis("vill-fill",l==2);vis("vill-line",l==2);vis("vill-hl",l==2);
  map.setFilter("vill-hl",["==","village",""]);
- if(l==0){map.fitBounds([68,6,98,37],{padding:20});show(`<div class="card"><b>India</b><span class="m">Click West Bengal (shaded) to drill down.</span></div>`)}
+ if(l==0){map.fitBounds([68,6,98,38],{padding:20});show(`<div class="card"><b>India</b><span class="m">Click West Bengal (shaded) to drill down.</span></div>`)}
  if(l==1){map.fitBounds(bboxOf(data.s),{padding:30});show(`<div class="card"><b>West Bengal</b><span class="m">${data.d.features.length} districts loaded. Click Darjiling (amber).</span></div>`)}
  if(l==2){map.fitBounds(bboxOf(data.v),{padding:30});
   show(`<div class="card"><b>Darjiling</b><span class="m">${data.v.features.length} villages. Click one for attributes.</span></div>`)}
