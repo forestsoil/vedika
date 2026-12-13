@@ -1,0 +1,9 @@
+soi_char,unicode_char,codepoint,description,fonts_verified
+!,·,U+00B7,middle dot,SOI.TTF;RoltaOSM;SURVEYKSHAK;soi3;soi9
+#,ū,U+016B,u with macron,SOI.TTF;RoltaOSM;SURVEYKSHAK;soi3;soi9;GM20;GM21
+<,ā,U+0101,a with macron,SOI.TTF;RoltaOSM;SURVEYKSHAK;soi3;soi9;GM20;GM21
+>,Ā,U+0100,A with macron,SOI.TTF;RoltaOSM;SURVEYKSHAK;soi3;soi9;GM20;GM21
+@,Ū,U+016A,U with macron,SOI.TTF;RoltaOSM;SURVEYKSHAK;soi3;soi9;GM20;GM21
+\,ī,U+012B,i with macron,SOI.TTF;RoltaOSM;SURVEYKSHAK;soi3;soi9;GM20;GM21
+|,Ī,U+012A,I with macron,SOI.TTF;RoltaOSM;SURVEYKSHAK;soi3;soi9;GM20;GM21
+^,°,U+00B0,ring/degree (visual match; meaning unconfirmed),SOI.TTF;RoltaOSM;SURVEYKSHAK;soi3;soi9

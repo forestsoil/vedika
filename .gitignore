@@ -1,0 +1,7 @@
+raw/
+docs/*
+!docs/VEDIKA_v4_Geoportal_Proposal_Complete.pdf
+*_oldVer.zip
+__pycache__/
+*.pyc
+.DS_Store

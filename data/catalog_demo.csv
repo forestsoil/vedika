@@ -1,0 +1,24 @@
+id,layer_name,provider,min_level,max_level,extent,access_method,licence,theme,endpoint_url,status,wms_url,wms_layers
+1,Administrative boundaries (SoI),Survey of India,0,2,IN,download-only (registration),Restricted,Administrative,https://onlinemaps.surveyofindia.gov.in,registration,,
+2,Village boundaries (self-hosted),VEDIKA,4,4,WB;BR;JH,self-hosted PMTiles,TBD - verify provenance,Administrative,data/villages_darjiling.geojson,demo,,
+3,OSM roads and rail,OpenStreetMap,1,4,IN,XYZ/PBF extract,ODbL,Infrastructure,https://www.openstreetmap.org,open,,
+4,OSM water bodies and rivers,OpenStreetMap,1,4,IN,XYZ/PBF extract,ODbL,Water,https://www.openstreetmap.org,open,,
+5,Soil maps (agro-ecology / fertility),NBSS&LUP Bhoomi,1,3,IN,WMS,Restricted,Soil,https://bhoomigeoportal-nbsslup.in/geoserver/wms,wms,https://bhoomigeoportal-nbsslup.in/geoserver/wms,
+6,Land use land cover (Bhuvan LULC),ISRO NRSC,0,4,IN,portal-only,Restricted,Land,https://bhuvan.nrsc.gov.in,portal,,
+7,Thematic EO products and API (VEDAS),ISRO SAC,0,3,IN,API,Restricted,Earth observation,https://vedas.sac.gov.in,api,,
+8,Sentinel-2 / Dynamic World LULC,Copernicus / Google,2,4,IN,GEE asset,CC BY 4.0,Land,https://developers.google.com/earth-engine/datasets,gee,,
+9,Rainfall and temperature (gridded),IMD,0,2,IN,download-only,Restricted,Climate,https://imdpune.gov.in,download,,
+10,Surface water and WRIS layers,NWIC IndiaWRIS,1,3,IN,portal-only,Restricted,Water,https://indiawris.gov.in,portal,,
+11,Geology and minerals (Bhukosh),GSI,1,3,IN,portal-only,Restricted,Geology,https://bhukosh.gsi.gov.in,portal,,
+12,Forest cover,FSI,1,3,IN,download-only,Restricted,Forest,https://fsi.nic.in,download,,
+13,"Crop area, production, yield (APY)",DES MoAFW,1,2,IN,download-only (CSV),Restricted,Agriculture,https://data.desagri.gov.in,download,,
+14,Census 2011 village directory,Census of India,1,4,IN,download-only (CSV),Restricted,Socio-economic,https://censusindia.gov.in,download,,
+15,Cadastral / land records (Banglarbhumi),WB Land Dept,3,4,WB,portal-only,Restricted,Land,https://banglarbhumi.gov.in,portal,,
+16,Bhuvan overlay layer india3 (GWC WMS),ISRO NRSC Bhuvan,0,4,IN,WMS (GeoWebCache),Unconfirmed - check Bhuvan terms,Multi-thematic,https://bhuvan.nrsc.gov.in/vec1wms/gwc/service/wms,wms,https://bhuvan.nrsc.gov.in/vec1wms/gwc/service/wms,india3
+17,LULC 250K annual 2024-25 (Bhuvan),ISRO NRSC Bhuvan,0,4,IN,WMS (mapcache),Unconfirmed - check Bhuvan terms,Land,https://bhuvan.nrsc.gov.in/ras2mapcache,wms,https://bhuvan.nrsc.gov.in/ras2mapcache,LULC250K_2425
+18,Bhuvan base layer bhuvan_ocm_wbase (TileCache WMS),ISRO NRSC Bhuvan,0,4,IN,WMS (TileCache),Unconfirmed - check Bhuvan terms,Earth observation,https://bhuvan-ras1.nrsc.gov.in/tilecache/tilecache.py,wms,https://bhuvan-ras1.nrsc.gov.in/tilecache/tilecache.py,bhuvan_ocm_wbase
+19,Cadastral India (Bhuvan),ISRO NRSC Bhuvan,3,4,IN,WMS (GeoWebCache),Unconfirmed - check Bhuvan terms,Land,https://bhuvanmaps.nrsc.gov.in/vec1wms/gwc/service/wms,wms,https://bhuvanmaps.nrsc.gov.in/vec1wms/gwc/service/wms,cadastral:cadastral_india
+20,Darjiling LULC v2 (SISDP),ISRO NRSC Bhuvan,2,4,WB,WMS (GeoServer),Unconfirmed - check Bhuvan terms,Land,https://bhuvanmaps.nrsc.gov.in/vec1wms/wms,wms,https://bhuvanmaps.nrsc.gov.in/vec1wms/wms,sisdpv2:WB_Darjeeling_lulc_v2
+21,West Bengal village boundaries (Bhuvan basemap),ISRO NRSC Bhuvan,3,4,WB,WMS (GeoServer),Unconfirmed - check Bhuvan terms,Administrative,https://bhuvanmaps.nrsc.gov.in/vec1wms/wms,wms,https://bhuvanmaps.nrsc.gov.in/vec1wms/wms,basemap:WB_Vill
+22,West Bengal slope (Bhuvan SDV),ISRO NRSC Bhuvan,1,4,WB,WMS (GeoServer),Unconfirmed - check Bhuvan terms,Terrain,https://bhuvanmaps.nrsc.gov.in/vec1wms/wms,wms,https://bhuvanmaps.nrsc.gov.in/vec1wms/wms,sdv:wb_slope
+23,"Broad landforms, district-wise (NBSS&LUP)",ICAR-NBSS&LUP,1,2,IN,WMS (GeoServer),Unconfirmed - check NBSS&LUP terms,Soil,https://bhoomigeoportal-nbsslup.in/geoserver/wms,wms,https://bhoomigeoportal-nbsslup.in/geoserver/wms,nbss_geoserver:Broad_Landforms_DistWise
