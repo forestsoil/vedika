@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VEDIKA demo - Darjiling</title>
+<title>VEDIKA demo - West Bengal</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
@@ -20,16 +20,19 @@ table{border-collapse:collapse;width:100%;font-size:12px}td{border-top:1px solid
 a{color:var(--acc)}h3{font-size:13px;margin:14px 0 4px}
 details{margin:2px 0 2px 0}details details{margin-left:12px}summary{cursor:pointer;font-size:13px}
 .lf{display:block;font-size:12px;margin:1px 0 1px 14px;word-break:break-all}#tq{width:100%;margin:4px 0;font:inherit;padding:3px 6px}
-.lg{margin:4px 0}.lg img{background:#fff;padding:4px;border-radius:4px;max-width:100%;display:block;margin-top:3px}
+label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;padding:2px 4px}.lg{margin:4px 0}.lg img{background:#fff;padding:4px;border-radius:4px;max-width:100%;display:block;margin-top:3px}
 #tree{max-height:46vh;overflow:auto;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 8px}
 @media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55vh 1fr}aside{border-left:0;border-top:1px solid var(--line)}}
 </style></head><body>
 <div id="map"></div>
 <aside>
 <h1>VEDIKA <span class="m">demo</span></h1>
-<div class="sub">India &gt; West Bengal &gt; Darjiling &gt; villages. Layer list changes with level.</div>
+<div class="sub">India &gt; West Bengal &gt; district &gt; block &gt; village. Click the map or use the selectors. Layer list changes with level.</div>
 <div id="crumbs"></div>
 <div id="info"></div>
+<label class="m sel">District <select id="sd"></select></label>
+<label class="m sel">Block <select id="sb" disabled></select></label>
+<label class="m sel">Village <select id="sv" disabled></select></label>
 <div class="m">Basemap <select id="bm"><option value="auto">Auto (imagery on village click)</option><option value="osm">OSM</option><option value="esri">Esri World Imagery</option><option value="s2">Sentinel-2 cloudless (2020)</option><option value="bh">Bhuvan imagery (HYDImagery WMTS)</option></select></div>
 <div class="m">Layer opacity <input type="range" id="op" min="10" max="100" value="75"></div>
 <div id="lstat" style="margin:6px 0;padding:4px 6px;border:1px dashed var(--line)"><span class="m">Tick a layer to see its load status here.</span></div>
@@ -43,7 +46,7 @@ details{margin:2px 0 2px 0}details details{margin-left:12px}summary{cursor:point
 </aside>
 <script>
 const LEVELS=["Country","State","District","Sub-district / block","Village"];
-const state={level:0,district:null,state:null};
+const state={level:0,d:null,b:null,sel:null,bbox:null}; // level: 0 India, 1 West Bengal, 2 district, 3 block (villages shown)
 let catalog=[],data={};
 
 const map=new maplibregl.Map({container:"map",center:[82.5,22.5],zoom:3.6,
@@ -56,7 +59,7 @@ const IMG={esri:{tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/Wo
  bh:{tiles:["https://bhuvanmaps.nrsc.gov.in/bhuvan_ras3/server/rest/services/World_Imagery/MapServer/WMTS?service=WMTS&version=1.0.0&request=GetTile&layer=HYDImagery&style=default&tilematrixSet=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/jpeg"],maxzoom:17,attr:"Imagery &copy; ISRO NRSC Bhuvan"}};
 const fold=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const pick=(p,k)=>{const q=Object.keys(p).find(x=>x.toLowerCase()==k&&p[x]!=null&&String(p[x]).trim()!=="");return q?p[q]:""};
-const isDarj=n=>fold(n).includes("darj");
+const vname=p=>pick(p,"vill_name")||pick(p,"village");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function setBase(k){["esri","s2","bh"].forEach(i=>{if(map.getLayer("img-"+i))map.setLayoutProperty("img-"+i,"visibility",k==i?"visible":"none")});
  map.setPaintProperty("osm","raster-opacity",k=="osm"||k=="auto0"?.8:0);
@@ -70,65 +73,118 @@ function parseCSV(t){const rows=[];let r=[],c="",q=false;
  if(c||r.length){r.push(c);rows.push(r)}
  const h=rows.shift();return rows.filter(x=>x.length==h.length).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]])))}
 
+const VPATH="data/vill/",VEXT=".json",vcache=new Map();
+const $=id=>document.getElementById(id);
+const byName=(a,b)=>a[1].localeCompare(b[1]);
+const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
 async function load(){
- const [s,d,v,ind,c]=await Promise.all(["wb_state.geojson","wb_districts.geojson","villages_darjiling.geojson"].map(f=>fetch("data/"+f).then(r=>r.json()))
-  .concat(fetch("data/india.geojson").then(r=>r.json()).catch(()=>null),fetch("data/catalog_demo.csv").then(r=>r.text())));
- d.features.forEach(f=>{f.properties._k=fold(pick(f.properties,"district"))});
- v.features.forEach((f,i)=>{f.properties._i=i;f.properties._n=pick(f.properties,"village")});
- data={s,d,v,i:ind};catalog=parseCSV(c);
- fetch("data/bhuvan_layer_tree.json").then(r=>r.json()).then(t=>{SERVERS=t.servers||{};TREE=t.tree||t;renderTree()}).catch(e=>{console.error("layer tree failed:",e);document.getElementById("tcount").textContent="(layer tree failed to load: "+e.message+")"});
+ const J=f=>fetch("data/"+f).then(r=>{if(!r.ok)throw new Error(f+" "+r.status);return r.json()});
+ let s,d,b,ind,c;
+ try{[s,d,b,ind,c]=await Promise.all([J("wb_state.geojson"),J("wb_d.geojson"),J("wb_b.geojson"),
+  fetch("data/india.geojson").then(r=>r.json()).catch(()=>null),fetch("data/catalog_demo.csv").then(r=>r.text())])}
+ catch(e){console.error(e);show(`<div class="card"><b>Data failed to load</b><span class="m">${esc(e.message)}</span></div>`);return}
+ data={s,d,b,i:ind,v:{type:"FeatureCollection",features:[]},db:{},bb:{},dn:{},bn:{},bl:{}};
+ d.features.forEach(f=>{const p=f.properties;data.db[p.d]=bboxOf({features:[f]});data.dn[p.d]=pick(p,"district")||p.d});
+ b.features.forEach(f=>{const p=f.properties;data.bb[p.b]=bboxOf({features:[f]});data.bn[p.b]=pick(p,"sub_dist")||p.b;(data.bl[p.d]=data.bl[p.d]||[]).push(p.b)});
+ catalog=parseCSV(c);
+ $("sd").innerHTML=opt("","- district -")+Object.entries(data.dn).sort(byName).map(([k,n])=>opt(k,n)).join("");
+ $("sd").onchange=e=>e.target.value?selectDistrict(e.target.value):go(1);
+ $("sb").onchange=e=>e.target.value?selectBlock(e.target.value):go(2);
+ $("sv").onchange=e=>{if(e.target.value!=="")pickVillage(+e.target.value)};
+ fetch("data/bhuvan_layer_tree.json").then(r=>r.json()).then(t=>{SERVERS=t.servers||{};TREE=t.tree||t;renderTree()}).catch(e=>{console.error("layer tree failed:",e);$("tcount").textContent="(layer tree failed to load: "+e.message+")"});
  for(const k of ["esri","s2","bh"]){map.addSource("img-"+k,{type:"raster",tileSize:256,tiles:IMG[k].tiles,maxzoom:IMG[k].maxzoom,attribution:IMG[k].attr});
   map.addLayer({id:"img-"+k,type:"raster",source:"img-"+k,layout:{visibility:"none"}},"osm")}
- document.getElementById("bm").onchange=e=>{const v=e.target.value;setBase(v=="auto"?"auto0":v)};
+ $("bm").onchange=e=>{const v=e.target.value;setBase(v=="auto"?"auto0":v)};
  if(ind){map.addSource("india",{type:"geojson",data:ind});
   map.addLayer({id:"india-fill",type:"fill",source:"india",maxzoom:7,paint:{"fill-color":"#f7f9fa","fill-opacity":.95}})}
  map.addSource("state",{type:"geojson",data:s});
- map.addSource("dist",{type:"geojson",data:d,promoteId:"district"});
- map.addSource("vill",{type:"geojson",data:v,generateId:true});
+ map.addSource("dist",{type:"geojson",data:d,promoteId:"d"});
+ map.addSource("blk",{type:"geojson",data:b,promoteId:"b"});
+ map.addSource("vill",{type:"geojson",data:data.v});
+ const H=["case",["boolean",["feature-state","h"],false],.55,.22],none={visibility:"none"};
  map.addLayer({id:"state-fill",type:"fill",source:"state",paint:{"fill-color":"#0b6e4f","fill-opacity":.25}});
  map.addLayer({id:"state-line",type:"line",source:"state",paint:{"line-color":"#0b6e4f","line-width":2}});
- map.addLayer({id:"dist-fill",type:"fill",source:"dist",layout:{visibility:"none"},
-  paint:{"fill-color":["case",["in","darj",["get","_k"]],"#d98e04","#0b6e4f"],"fill-opacity":["case",["boolean",["feature-state","h"],false],.55,.25]}});
- map.addLayer({id:"dist-line",type:"line",source:"dist",layout:{visibility:"none"},paint:{"line-color":"#0b6e4f","line-width":1}});
- map.addLayer({id:"vill-fill",type:"fill",source:"vill",layout:{visibility:"none"},paint:{"fill-color":"#2f7fc1","fill-opacity":.2}});
- map.addLayer({id:"vill-line",type:"line",source:"vill",layout:{visibility:"none"},paint:{"line-color":"#1b4f7c","line-width":.7}});
- map.addLayer({id:"vill-hl",type:"line",source:"vill",layout:{visibility:"none"},filter:["==",["get","_i"],-1],paint:{"line-color":"#d98e04","line-width":3}});
+ map.addLayer({id:"dist-fill",type:"fill",source:"dist",layout:none,paint:{"fill-color":"#0b6e4f","fill-opacity":H}});
+ map.addLayer({id:"dist-line",type:"line",source:"dist",layout:none,paint:{"line-color":"#0b6e4f","line-width":1}});
+ map.addLayer({id:"dist-sel",type:"line",source:"dist",layout:none,paint:{"line-color":"#d98e04","line-width":2.5}});
+ map.addLayer({id:"blk-fill",type:"fill",source:"blk",layout:none,paint:{"fill-color":"#d98e04","fill-opacity":H}});
+ map.addLayer({id:"blk-line",type:"line",source:"blk",layout:none,paint:{"line-color":"#9a6403","line-width":.8}});
+ map.addLayer({id:"blk-sel",type:"line",source:"blk",layout:none,paint:{"line-color":"#d98e04","line-width":2.5}});
+ map.addLayer({id:"vill-fill",type:"fill",source:"vill",layout:none,paint:{"fill-color":"#2f7fc1","fill-opacity":.2}});
+ map.addLayer({id:"vill-line",type:"line",source:"vill",layout:none,paint:{"line-color":"#1b4f7c","line-width":.7}});
+ map.addLayer({id:"vill-hl",type:"line",source:"vill",layout:none,paint:{"line-color":"#d98e04","line-width":3}});
  if(ind)map.addLayer({id:"india-line",type:"line",source:"india",paint:{"line-color":"#1c2530","line-width":1.4}});
- map.on("click","state-fill",()=>go(1));
- map.on("click","dist-fill",e=>{const n=pick(e.features[0].properties,"district");
-  if(isDarj(n))go(2);else show(`<div class="card"><b>${esc(n)}</b><span class="m">Only Darjiling is loaded in this demo.</span></div>`)});
- map.on("click","vill-fill",e=>{const p=e.features[0].properties,full=data.v.features[p._i]||e.features[0];
-  map.setFilter("vill-hl",["==",["get","_i"],p._i]);
-  if(document.getElementById("bm").value=="auto"){setBase("esri")}
-  map.fitBounds(bboxOf({features:[full]}),{padding:60,maxZoom:17});
-  state.sel=full;clip(full);
-  show(`<div class="card"><b>${esc(p._n)||"Village"}</b><table>${Object.entries(p).filter(([k])=>k[0]!="_").map(([k,v])=>`<tr><td class="m">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></div>`)});
- for(const l of ["state-fill","dist-fill","vill-fill"]){map.on("mouseenter",l,()=>map.getCanvas().style.cursor="pointer");map.on("mouseleave",l,()=>map.getCanvas().style.cursor="")}
+ map.on("click","state-fill",()=>{if(state.level==0)go(1)});
+ map.on("click","dist-fill",e=>selectDistrict(e.features[0].properties.d));
+ map.on("click","blk-fill",e=>selectBlock(e.features[0].properties.b));
+ map.on("click","vill-fill",e=>pickVillage(e.features[0].properties._i));
+ const hov={};
+ for(const [l,src] of [["dist-fill","dist"],["blk-fill","blk"]]){
+  map.on("mousemove",l,e=>{const id=e.features[0].id;if(hov[src]!==undefined&&hov[src]!==id)map.setFeatureState({source:src,id:hov[src]},{h:false});hov[src]=id;map.setFeatureState({source:src,id:id},{h:true})});
+  map.on("mouseleave",l,()=>{if(hov[src]!==undefined)map.setFeatureState({source:src,id:hov[src]},{h:false});hov[src]=undefined})}
+ for(const l of ["state-fill","dist-fill","blk-fill","vill-fill"]){map.on("mouseenter",l,()=>map.getCanvas().style.cursor="pointer");map.on("mouseleave",l,()=>map.getCanvas().style.cursor="")}
  go(0);
 }
+
+// ---- villages are loaded per district (full geometry, needed for the WMS clip)
+async function showVillages(d){
+ try{
+  if(!vcache.has(d)){const r=await fetch(VPATH+encodeURIComponent(d)+VEXT);if(!r.ok)throw new Error(VPATH+d+VEXT+" "+r.status);
+   const fc=await r.json();fc.features.forEach((f,i)=>f.properties._i=i);vcache.set(d,fc)}
+  if(state.d!==d)return false;
+  const fc=vcache.get(d);if(data.v!==fc){data.v=fc;map.getSource("vill").setData(fc)}
+  return true}
+ catch(e){console.error(e);show(`<div class="card"><b>Villages failed to load</b><span class="m">${esc(e.message)}</span></div>`);return false}}
+function fillVillages(){
+ if(state.level<3)return;
+ const list=data.v.features.filter(f=>f.properties.b==state.b).map(f=>[f.properties._i,vname(f.properties)||"(unnamed)"]).sort(byName);
+ $("sv").innerHTML=opt("","- village -")+list.map(([i,n])=>opt(i,n)).join("");$("sv").disabled=false;
+ show(`<div class="card"><b>${esc(data.bn[state.b])}</b><span class="m">${esc(data.dn[state.d])} district &middot; ${list.length} villages. Click one for attributes.</span></div>`)}
+function selectDistrict(d){state.d=d;state.b=null;state.level=2;setView();showVillages(d)}
+function selectBlock(b){const d=b.split("|")[0];state.d=d;state.b=b;state.level=3;setView();showVillages(d).then(ok=>{if(ok&&state.b===b)fillVillages()})}
+function pickVillage(i){const full=data.v.features[i];if(!full)return;const p=full.properties;
+ map.setFilter("vill-hl",["==",["get","_i"],i]);
+ if($("bm").value=="auto")setBase("esri");
+ map.fitBounds(bboxOf({features:[full]}),{padding:60,maxZoom:17});
+ state.sel=full;clip(full);$("sv").value=String(i);
+ show(`<div class="card"><b>${esc(vname(p))||"Village"}</b><table>${Object.entries(p).filter(([k])=>k[0]!="_"&&k!="d"&&k!="b").map(([k,v])=>`<tr><td class="m">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></div>`)}
 
 function bboxOf(fc){let b=[180,90,-180,-90];const f=c=>typeof c[0]=="number"?(b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])]):c.forEach(f);
  fc.features.forEach(x=>f(x.geometry.coordinates));return b}
 const vis=(id,on)=>map.setLayoutProperty(id,"visibility",on?"visible":"none");
 
-function go(l){
- state.level=l;state.sel=null;clearClip();state.bbox=l==0?null:l==1?bboxOf(data.s):bboxOf(data.v);if(document.getElementById("bm").value=="auto")setBase("auto0");
- vis("state-fill",l<=1);vis("state-line",l<=1);
- vis("dist-fill",l==1);vis("dist-line",l>=1&&l<=2);
- vis("vill-fill",l==2);vis("vill-line",l==2);vis("vill-hl",l==2);
- map.setFilter("vill-hl",["==",["get","_i"],-1]);
- if(l==0){map.fitBounds([68,6,98,38],{padding:20});show(`<div class="card"><b>India</b><span class="m">Click West Bengal (shaded) to drill down.</span></div>`)}
- if(l==1){map.fitBounds(bboxOf(data.s),{padding:30});show(`<div class="card"><b>West Bengal</b><span class="m">${data.d.features.length} districts loaded. Click Darjiling (amber).</span></div>`)}
- if(l==2){map.fitBounds(bboxOf(data.v),{padding:30});
-  show(`<div class="card"><b>Darjiling</b><span class="m">${data.v.features.length} villages. Click one for attributes.</span></div>`)}
+function go(l){state.level=l;if(l<2)state.d=null;if(l<3)state.b=null;setView()}
+function setView(){
+ const l=state.level,d=state.d||"",b=state.b||"",V=(id,on)=>vis(id,on),F=(id,f)=>map.setFilter(id,f);
+ state.sel=null;clearClip();
+ state.bbox=l==0?null:l==1?bboxOf(data.s):l==2?data.db[d]:data.bb[b];
+ if($("bm").value=="auto")setBase("auto0");
+ V("state-fill",l<=1);V("state-line",l<=1);
+ V("dist-fill",l==1);V("dist-line",l>=1);V("dist-sel",l>=2);
+ V("blk-fill",l>=2);V("blk-line",l>=2);V("blk-sel",l==3);
+ V("vill-fill",l==3);V("vill-line",l==3);V("vill-hl",l==3);
+ F("dist-sel",["==",["get","d"],d]);
+ F("blk-fill",l==3?["all",["==",["get","d"],d],["!=",["get","b"],b]]:["==",["get","d"],d]);
+ F("blk-line",["==",["get","d"],d]);F("blk-sel",["==",["get","b"],b]);
+ F("vill-fill",["==",["get","b"],b]);F("vill-line",["==",["get","b"],b]);F("vill-hl",["==",["get","_i"],-1]);
+ map.fitBounds(l==0?[68,6,98,38]:state.bbox,{padding:l==0?20:30});
+ $("sd").value=d;
+ const sb=$("sb");
+ if(l>=2){if(sb.dataset.d!==d){sb.innerHTML=opt("","- block -")+(data.bl[d]||[]).map(k=>[k,data.bn[k]]).sort(byName).map(([k,n])=>opt(k,n)).join("");sb.dataset.d=d}sb.disabled=false;sb.value=b}
+ else{sb.innerHTML="";sb.dataset.d="";sb.disabled=true}
+ if(l<3){$("sv").innerHTML="";$("sv").disabled=true}
+ if(l==0)show(`<div class="card"><b>India</b><span class="m">Click West Bengal (shaded) to drill down.</span></div>`);
+ if(l==1)show(`<div class="card"><b>West Bengal</b><span class="m">${data.d.features.length} districts, ${data.b.features.length} blocks. Click a district or pick one below.</span></div>`);
+ if(l==2)show(`<div class="card"><b>${esc(data.dn[d])}</b><span class="m">${(data.bl[d]||[]).length} blocks. Click a block or pick one below.</span></div>`);
+ if(l==3)show(`<div class="card"><b>${esc(data.bn[b])}</b><span class="m">${esc(data.dn[d])} district &middot; loading villages...</span></div>`);
  crumbs();layers();renderTree();
 }
-function crumbs(){const p=[["India",0]];if(state.level>=1)p.push(["West Bengal",1]);if(state.level>=2)p.push(["Darjiling",2]);
- document.getElementById("crumbs").innerHTML=p.map(([n,l],i)=>i<p.length-1?`<a onclick="go(${l})">${n}</a>`:`<b>${esc(n)}</b>`).join(" &gt; ")+`<span class="lvl">${LEVELS[state.level==2?4:state.level]}</span>`}
+function crumbs(){const p=[["India",0]];if(state.level>=1)p.push(["West Bengal",1]);if(state.level>=2)p.push([data.dn[state.d],2]);if(state.level>=3)p.push([data.bn[state.b],3]);
+ $("crumbs").innerHTML=p.map(([n,l],i)=>i<p.length-1?`<a onclick="go(${l})">${esc(n)}</a>`:`<b>${esc(n)}</b>`).join(" &gt; ")+`<span class="lvl">${LEVELS[state.level]}</span>`}
 function show(h){document.getElementById("info").innerHTML=h}
 function layers(){
- // map-view level -> catalog level: country=0, state=1, district view lists village-level data (4)
- const lv=state.level==2?4:state.level, ext=state.level>=1?"WB":"IN";
+ // map-view level -> catalog level: country=0, state=1, district=2, block view shows villages so lists village-level data (4)
+ const lv=state.level==3?4:state.level, ext=state.level>=1?"WB":"IN";
  const rows=catalog.filter(r=>+r.min_level<=lv&&lv<=+r.max_level&&(r.extent.split(";").includes("IN")||r.extent.split(";").includes(ext)));
  document.getElementById("layers").innerHTML=`<div class="m">${rows.length} of ${catalog.length} catalog layers apply at <b>${LEVELS[lv]}</b> level</div>`+
   rows.map(r=>{const self=r.access_method.startsWith("self-hosted");
