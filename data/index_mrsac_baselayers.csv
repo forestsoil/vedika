@@ -1,0 +1,14 @@
+name,workspace,title,bbox_wgs84,in_gwc,in_wms,source
+baselayers/admin_grampanchayat_2011/,baselayers,baselayers/admin_grampanchayat_2011,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/cadastral/,baselayers,baselayers/cadastral,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/Canal/,baselayers,baselayers/Canal,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/circle_boundary/,baselayers,baselayers/circle_boundary,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/forest_soi_rfpf/,baselayers,baselayers/forest_soi_rfpf,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/forest/,baselayers,baselayers/forest,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/Railway/,baselayers,baselayers/Railway,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/Settlement_Locations/,baselayers,baselayers/Settlement_Locations,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/soil/,baselayers,baselayers/soil,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/wasteLandUnion/,baselayers,baselayers/wasteLandUnion,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/Waterbodies/,baselayers,baselayers/Waterbodies,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/Water/,baselayers,baselayers/Water,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers
+baselayers/watershedprioritisation/,baselayers,baselayers/watershedprioritisation,    (wkid ),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services/baselayers

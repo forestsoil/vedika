@@ -1,0 +1,4 @@
+name,workspace,title,bbox_wgs84,in_gwc,in_wms,source
+SampleWorldCities/0,SampleWorldCities,Cities,-180 180.0001220703125 -90 90.0001220703125 (wkid 4326),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services
+SampleWorldCities/1,SampleWorldCities,Continent,-180 180.0001220703125 -90 90.0001220703125 (wkid 4326),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services
+SampleWorldCities/2,SampleWorldCities,World,-180 180.0001220703125 -90 90.0001220703125 (wkid 4326),N,N,https://gsc.mrsac.org.in/webadpgis1/rest/services
