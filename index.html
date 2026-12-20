@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VEDIKA v0.15 - All-India</title>
+<title>VEDIKA v0.16 - All-India</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
@@ -21,7 +21,8 @@ a{color:var(--acc)}h3{font-size:13px;margin:14px 0 4px}
 details{margin:2px 0 2px 0}details details{margin-left:12px}summary{cursor:pointer;font-size:13px}
 .lf{display:block;font-size:12px;margin:1px 0 1px 14px;word-break:break-all}#tq{width:100%;margin:4px 0;font:inherit;padding:3px 6px}
 label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;padding:2px 4px}.lg{margin:4px 0}.lg img{background:#fff;padding:4px;border-radius:4px;max-width:100%;display:block;margin-top:3px}
-#tree{max-height:46vh;overflow:auto;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 8px}
+.cl{border-top:1px solid var(--line);padding:4px 0 4px 14px}.cl label{font-size:12px}.cl a{display:block;word-break:break-all;font-size:11px}.warn{border:1px dashed #b26a00;border-radius:4px;padding:4px 6px;margin:4px 0;font-size:11px}.warn label{display:block;margin:3px 0}.warn input{width:100%;font:inherit;padding:2px 4px}
+#tree{max-height:64vh;overflow:auto;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 8px}
 @media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55vh 1fr}aside{border-left:0;border-top:1px solid var(--line)}}
 </style></head><body>
 <div id="map"></div>
@@ -34,16 +35,14 @@ label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;pa
 <label class="m sel">District <select id="sd" disabled></select></label>
 <label class="m sel">Block <select id="sb" disabled></select></label>
 <label class="m sel">Village <select id="sv" disabled></select></label>
-<div class="m">Basemap <select id="bm"><option value="auto">Auto (imagery on village click)</option><option value="osm">OSM</option><option value="esri">Esri World Imagery</option><option value="s2">Sentinel-2 cloudless (2020)</option><option value="bh">Bhuvan imagery (HYDImagery WMTS)</option></select></div>
+<select id="bm" hidden></select>
 <div class="m">Layer opacity <input type="range" id="op" min="10" max="100" value="75"></div>
 <div id="lstat" style="margin:6px 0;padding:4px 6px;border:1px dashed var(--line)"><span class="m">Tick a layer to see its load status here.</span></div>
 <div id="legend"></div>
-<h3>Bhuvan WMS layers <span id="tcount" class="m"></span></h3>
-<div class="m">Classified by workspace; filtered to the current extent. Tick a layer, then click a village to fetch it clipped to that village.</div>
+<h3>Layers <span id="tcount" class="m"></span></h3>
+<div class="m">One tree, filtered to the current level and extent. Tick a WMS layer, then click a village to fetch it clipped to that village. Entries without a checkbox have no tile service: provider, licence and link only.</div>
 <input id="tq" placeholder="filter layers (e.g. lulc, road, wb_)">
 <div id="tree"></div>
-<h3>Portals and data available at this level</h3>
-<div id="layers"></div>
 </aside>
 <script>
 const LEVELS=["Country","State","District","Sub-district / block","Village"];
@@ -57,12 +56,22 @@ map.addControl(new maplibregl.NavigationControl());
 map.getContainer().insertAdjacentHTML("beforeend",'<div style="position:absolute;left:6px;bottom:22px;z-index:2;font-size:11px;background:rgba(255,255,255,.85);color:#1c2530;padding:2px 6px;border-radius:3px;max-width:60%">India outline: data/india.geojson (source to be confirmed). Illustrative only; not an authoritative boundary.</div>');
 const IMG={esri:{tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],maxzoom:19,attr:"Imagery &copy; Esri, Maxar, Earthstar Geographics"},
  s2:{tiles:["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"],maxzoom:14,attr:"Sentinel-2 cloudless by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)"},
- bh:{tiles:["https://bhuvanmaps.nrsc.gov.in/bhuvan_ras3/server/rest/services/World_Imagery/MapServer/WMTS?service=WMTS&version=1.0.0&request=GetTile&layer=HYDImagery&style=default&tilematrixSet=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/jpeg"],maxzoom:17,attr:"Imagery &copy; ISRO NRSC Bhuvan"}};
+ bh:{tiles:["https://bhuvanmaps.nrsc.gov.in/bhuvan_ras3/server/rest/services/World_Imagery/MapServer/WMTS?service=WMTS&version=1.0.0&request=GetTile&layer=HYDImagery&style=default&tilematrixSet=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/jpeg"],maxzoom:17,attr:"Imagery &copy; ISRO NRSC Bhuvan"},
+ topo:{tiles:["https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"],maxzoom:19,attr:"Tiles &copy; Esri"},
+ street:{tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"],maxzoom:17,attr:"Tiles &copy; Esri"},
+ shaded:{tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}"],maxzoom:13,attr:"Tiles &copy; Esri"},
+ otm:{tiles:["https://tile.opentopomap.org/{z}/{x}/{y}.png"],maxzoom:17,attr:"Map data &copy; OpenStreetMap contributors, SRTM | Style &copy; OpenTopoMap (CC-BY-SA)"},
+ hot:{tiles:["https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png"],maxzoom:19,attr:"&copy; OpenStreetMap contributors, tiles by Humanitarian OpenStreetMap Team"},
+ cl:{tiles:["https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"],maxzoom:20,attr:"&copy; OpenStreetMap contributors &copy; CARTO"},
+ cd:{tiles:["https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"],maxzoom:20,attr:"&copy; OpenStreetMap contributors &copy; CARTO"}};
+const BASES=[["auto","Auto (OSM; imagery once a village is picked)","ODbL / Esri terms"],["osm","OpenStreetMap","ODbL"],["esri","Esri World Imagery","Esri terms"],["s2","Sentinel-2 cloudless 2020 (EOX)","CC BY-NC-SA 4.0"],["bh","Bhuvan imagery (HYDImagery WMTS)","check Bhuvan terms"],["topo","Esri World Topo","Esri terms"],["street","Esri World Street","Esri terms"],["shaded","Esri Shaded Relief","Esri terms"],["otm","OpenTopoMap","CC BY-SA"],["hot","OSM Humanitarian (HOT)","ODbL"],["cl","CARTO Positron","CARTO terms, non-commercial free tier"],["cd","CARTO Dark Matter","CARTO terms, non-commercial free tier"]];
+const XYZO={esribnd:{name:"Esri Boundaries and Places (labels)",tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],maxzoom:19,attr:"Tiles &copy; Esri",lic:"Esri terms"},
+ esritr:{name:"Esri Transportation (roads overlay)",tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"],maxzoom:19,attr:"Tiles &copy; Esri",lic:"Esri terms"}};
 const fold=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const pick=(p,k)=>{const q=Object.keys(p).find(x=>x.toLowerCase()==k&&p[x]!=null&&String(p[x]).trim()!=="");return q?p[q]:""};
 const vname=p=>pick(p,"vill_name")||pick(p,"village");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function setBase(k){["esri","s2","bh"].forEach(i=>{if(map.getLayer("img-"+i))map.setLayoutProperty("img-"+i,"visibility",k==i?"visible":"none")});
+function setBase(k){Object.keys(IMG).forEach(i=>{if(map.getLayer("img-"+i))map.setLayoutProperty("img-"+i,"visibility",k==i?"visible":"none")});
  map.setPaintProperty("osm","raster-opacity",k=="osm"||k=="auto0"?.8:0);
  if(map.getLayer("india-fill"))map.setLayoutProperty("india-fill","visibility",k=="osm"||k=="auto0"?"visible":"none")}
 
@@ -83,6 +92,7 @@ const byName=(a,b)=>a[1].localeCompare(b[1]);
 const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
 async function load(){
  const J=f=>fetch("data/"+f).then(r=>{if(!r.ok)throw new Error(f+" "+r.status);return r.json()});
+ $("bm").innerHTML=BASES.map(b=>opt(b[0],b[1])).join("");openKeys.add(BASECLASS);
  let s,ind,c;
  try{[s,ind,c]=await Promise.all([J("india_states.geojson"),
   fetch("data/india.geojson").then(r=>r.json()).catch(()=>null),fetch("data/catalog_demo.csv").then(r=>r.text())])}
@@ -97,7 +107,7 @@ async function load(){
  $("sb").onchange=e=>e.target.value?selectBlock(e.target.value):go(2);
  $("sv").onchange=e=>{if(e.target.value!=="")pickVillage(+e.target.value)};
  fetch("data/bhuvan_layer_tree.json").then(r=>r.json()).then(t=>{SERVERS=t.servers||{};TREE=t.tree||t;renderTree()}).catch(e=>{console.error("layer tree failed:",e);$("tcount").textContent="(layer tree failed to load: "+e.message+")"});
- for(const k of ["esri","s2","bh"]){map.addSource("img-"+k,{type:"raster",tileSize:256,tiles:IMG[k].tiles,maxzoom:IMG[k].maxzoom,attribution:IMG[k].attr});
+ for(const k of Object.keys(IMG)){map.addSource("img-"+k,{type:"raster",tileSize:256,tiles:IMG[k].tiles,maxzoom:IMG[k].maxzoom,attribution:IMG[k].attr});
   map.addLayer({id:"img-"+k,type:"raster",source:"img-"+k,layout:{visibility:"none"}},"osm")}
  $("bm").onchange=e=>{const v=e.target.value;setBase(v=="auto"?"auto0":v)};
  if(ind){map.addSource("india",{type:"geojson",data:ind});
@@ -198,21 +208,11 @@ function setView(){
  if(l==1)show(`<div class="card"><b>${esc(sname())}</b><span class="m">${data.d.features.length} districts, ${data.b.features.length} blocks. Click a district or pick one below.</span></div>`);
  if(l==2)show(`<div class="card"><b>${esc(data.dn[d])}</b><span class="m">${(data.bl[d]||[]).length} blocks. Click a block or pick one below.</span></div>`);
  if(l==3)show(`<div class="card"><b>${esc(data.bn[b])}</b><span class="m">${esc(data.dn[d])} district &middot; loading villages...</span></div>`);
- crumbs();layers();renderTree();
+ crumbs();renderTree();
 }
 function crumbs(){const p=[["India",0]];if(state.level>=1)p.push([sname(),1]);if(state.level>=2)p.push([data.dn[state.d],2]);if(state.level>=3)p.push([data.bn[state.b],3]);
  $("crumbs").innerHTML=p.map(([n,l],i)=>i<p.length-1?`<a onclick="go(${l})">${esc(n)}</a>`:`<b>${esc(n)}</b>`).join(" &gt; ")+`<span class="lvl">${LEVELS[state.level]}</span>`}
 function show(h){document.getElementById("info").innerHTML=h}
-function layers(){
- // map-view level -> catalog level: country=0, state=1, district=2, block view shows villages so lists village-level data (4)
- const lv=state.level==3?4:state.level, ext=state.level>=1?state.st.toUpperCase():"IN";
- const rows=catalog.filter(r=>+r.min_level<=lv&&lv<=+r.max_level&&(r.extent.split(";").includes("IN")||r.extent.split(";").includes(ext)));
- document.getElementById("layers").innerHTML=`<div class="m">${rows.length} of ${catalog.length} catalog layers apply at <b>${LEVELS[lv]}</b> level</div>`+
-  rows.map(r=>{const self=r.access_method.startsWith("self-hosted");
-   return `<div class="card"><b>${r.layer_name}</b><span class="m">${r.provider} &middot; ${r.theme}</span><br>
-   <span class="tag ${self?"self":"link"}">${self?"in VEDIKA":"link / external"}</span><span class="tag">${r.access_method}</span><span class="tag">${r.licence}</span><br>
-   <a href="${esc(r.endpoint_url)}" target="_blank" rel="noopener">${esc(r.endpoint_url)}</a>
-   ${r.wms_url&&r.wms_layers?`<br><label><input type="checkbox" onchange="wms(${r.id},this.checked)"> show WMS</label>`:""}</div>`}).join("")}
 // ---- WMS layer handling (tile layers + per-village clipped fetch)
 const BH="https://bhuvanmaps.nrsc.gov.in/vec1wms";
 const ACTIVE=new Map(),STAT={};let clipOf={},clipUrl={};let OP=.75,TREE=[],SERVERS={},TQ="";const openKeys=new Set();
@@ -239,7 +239,7 @@ function wmsLayer(key,tileBase,layers,on,singleBase,v13){
   const d=DOMIMG.get(key);if(d){d.el.remove();DOMIMG.delete(key)}}
  if(state.sel)clip(state.sel);renderStat();renderLegend()}
 function wms(id,on){const r=catalog.find(x=>x.id==id);
- wmsLayer("c"+id,r.wms_url,r.wms_layers,on,r.wms_url.replace("/gwc/service/wms","/wms"),r.wms_url.includes("bhoomigeoportal"))}
+ wmsLayer("c"+id,r.wms_url,r.wms_layers,on,r.wms_url.replace("/gwc/service/wms","/wms"),/bhoomigeoportal|arc\.indiawris/.test(r.wms_url))}
 // ---- <img> overlay mode (no CORS needed): whole-viewport image per layer + village image clipped with CSS clip-path
 const DOMIMG=new Map();let CLIPDOM=[],mvT=null,DIM=null;
 function mkImg(){const el=new Image();el.referrerPolicy="no-referrer";el.alt="";el.style.cssText="position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;pointer-events:none;visibility:hidden;opacity:"+OP;map.getCanvasContainer().appendChild(el);return el}
@@ -283,24 +283,55 @@ document.getElementById("op").oninput=ev=>{OP=ev.target.value/100;
  for(const k of ACTIVE.keys()){const id="w-"+k;if(map.getLayer(id))map.setPaintProperty(id,"raster-opacity",OP)}
  DOMIMG.forEach(d=>d.el.style.opacity=OP);CLIPDOM.forEach(c=>c.el.style.opacity=OP);
  clipIds.forEach(id=>map.setPaintProperty(id,"raster-opacity",OP))};
-// ---- layer tree (class > workspace > layer), filtered to the current extent
+// ---- ONE tree: class > group > layer. Sources: basemaps + XYZ overlays (built in), Bhuvan/Bhoomi/India-WRIS WMS (data/bhuvan_layer_tree.json), catalog rows (data/catalog_demo.csv)
+const BASECLASS="Basemaps and imagery";
+const THEME={Administrative:"Administrative and base maps",Infrastructure:"Roads, rail and infrastructure",Water:"Water and hydrology",Land:"Land use / land cover","Socio-economic":"Socio-economic (census)","Multi-thematic":"Multi-thematic (Bhuvan)","Earth observation":BASECLASS};
 const hit=(b,e)=>!e||(b&&b[0]<=e[2]&&b[2]>=e[0]&&b[1]<=e[3]&&b[3]>=e[1]);
+const XON=new Set();
+function xyzToggle(k,on){const x=XYZO[k],id="xyz-"+k;if(!x)return;
+ if(on){if(!map.getSource(id)){map.addSource(id,{type:"raster",tileSize:256,tiles:x.tiles,maxzoom:x.maxzoom,attribution:x.attr});map.addLayer({id,type:"raster",source:id},"state-fill")}map.setLayoutProperty(id,"visibility","visible");XON.add(k)}
+ else{if(map.getLayer(id))map.setLayoutProperty(id,"visibility","none");XON.delete(k)}}
+const geeGet=()=>{try{return JSON.parse(sessionStorage.getItem("vedika.gee")||"{}")}catch(e){return{}}};
+function geeBox(){const g=geeGet();
+ return `<div class="warn"><b>Needs a Google Earth Engine sign-in.</b> This is not a WMS/XYZ service, so it cannot be drawn without one.
+ <label>Cloud project ID<input data-gee="project" value="${esc(g.project||"")}" placeholder="my-project" autocomplete="off"></label>
+ <label>Access token<input type="password" data-gee="token" value="${esc(g.token||"")}" placeholder="gcloud auth print-access-token" autocomplete="off"></label>
+ <span class="m">Kept in this tab only (sessionStorage). Drawing Earth Engine tiles is not wired up yet.</span></div>`}
+function catLeaf(r){const self=r.access_method.startsWith("self-hosted"),w=r.wms_url&&r.wms_layers,g=/gee/i.test(r.access_method);
+ return `<div class="cl"><label>${w?`<input type="checkbox" data-cat="${esc(r.id)}" ${ACTIVE.has("c"+r.id)?"checked":""}> `:"&bull; "}<b>${esc(r.layer_name)}</b></label>
+ <div class="m">${esc(r.provider)} &middot; <span class="tag ${self?"self":"link"}">${self?"in VEDIKA":"external"}</span><span class="tag">${esc(r.access_method)}</span><span class="tag">${esc(r.licence)}</span></div>
+ ${r.endpoint_url?`<a href="${esc(r.endpoint_url)}" target="_blank" rel="noopener">${esc(r.endpoint_url)}</a>`:""}${g?geeBox():""}</div>`}
 function renderTree(){
- const tree=document.getElementById("tree"),e=state.bbox,q=TQ.trim().toLowerCase();let total=0,html="";
- for(const c of TREE){let cn=0,ch="";
-  for(const g of c.groups){
-   const ls=g.layers.filter(l=>hit(l[2],e)&&(!q||l[1].toLowerCase().includes(q)||g.ws.toLowerCase().includes(q)));
-   if(!ls.length)continue;cn+=ls.length;const k=c.class+"/"+g.ws;
-   ch+=`<details data-k="${esc(k)}" ${openKeys.has(k)||q?"open":""}><summary>${esc(g.ws)} <span class="m">(${ls.length}${ls[0][4]&&ls[0][4]!="bhuvan"?" &middot; "+esc((SERVERS[ls[0][4]]||{}).label||ls[0][4]):""})</span></summary>`+
-    ls.slice(0,150).map(l=>`<label class="lf"><input type="checkbox" data-k="${esc(l[0])}" data-gwc="${l[3]}" data-srv="${esc(l[4]||"bhuvan")}" ${ACTIVE.has("t:"+(l[4]||"bhuvan")+":"+l[0])?"checked":""}> ${esc(l[1])}</label>`).join("")+
-    (ls.length>150?`<div class="m">+${ls.length-150} more: narrow with the filter${e?"":" or drill down to a state"}</div>`:"")+`</details>`}
-  if(cn){total+=cn;html+=`<details data-k="${esc(c.class)}" ${openKeys.has(c.class)||q?"open":""}><summary><b>${esc(c.class)}</b> <span class="m">(${cn})</span></summary>${ch}</details>`}}
- tree.innerHTML=html||'<div class="m">No layers match this extent.</div>';
- document.getElementById("tcount").textContent=TREE.length?`${total} in this extent`:""}
-document.getElementById("tree").addEventListener("change",ev=>{const i=ev.target;
- if(i.dataset&&i.dataset.srv){const v=SERVERS[i.dataset.srv];if(!v)return;
-  wmsLayer("t:"+i.dataset.srv+":"+i.dataset.k,(i.dataset.gwc=="1"&&v.gwc)?v.gwc:v.tile,i.dataset.k,i.checked,v.single,!!v.wms13)}});
-document.getElementById("tree").addEventListener("toggle",ev=>{const d=ev.target;if(d.dataset&&d.dataset.k){d.open?openKeys.add(d.dataset.k):openKeys.delete(d.dataset.k)}},true);
-document.getElementById("tq").oninput=ev=>{TQ=ev.target.value;renderTree()};
+ const tree=$("tree"),e=state.bbox,q=TQ.trim().toLowerCase(),lv=state.level==3?4:state.level,ext=state.level>=1&&state.st?state.st.toUpperCase():"IN";
+ const match=t=>!q||String(t).toLowerCase().includes(q),C=new Map(),
+  grp=(c,w)=>{if(!C.has(c))C.set(c,{n:0,g:new Map()});const x=C.get(c);if(!x.g.has(w))x.g.set(w,{n:0,h:"",lab:""});return [x,x.g.get(w)]};
+ for(const b of BASES){if(!match(b[1]))continue;const [c,g]=grp(BASECLASS,"Basemap (pick one)");
+  g.h+=`<label class="lf"><input type="radio" name="base" data-base="${b[0]}" ${$("bm").value==b[0]?"checked":""}> ${esc(b[1])} <span class="m">${esc(b[2])}</span></label>`;g.n++;c.n++}
+ for(const [k,x] of Object.entries(XYZO)){if(!match(x.name))continue;const [c,g]=grp(BASECLASS,"XYZ overlays");
+  g.h+=`<label class="lf"><input type="checkbox" data-xyz="${k}" ${XON.has(k)?"checked":""}> ${esc(x.name)} <span class="m">${esc(x.lic)}</span></label>`;g.n++;c.n++}
+ for(const cl of TREE)for(const gr of cl.groups){
+  const ls=gr.layers.filter(l=>hit(l[2],e)&&(match(l[1])||match(gr.ws)));if(!ls.length)continue;
+  const [c,g]=grp(cl.class,gr.ws),s0=ls[0][4];
+  g.lab=s0&&s0!="bhuvan"?" &middot; "+esc((SERVERS[s0]||{}).label||s0):"";g.n+=ls.length;c.n+=ls.length;
+  g.h+=ls.slice(0,150).map(l=>`<label class="lf"><input type="checkbox" data-k="${esc(l[0])}" data-gwc="${l[3]}" data-srv="${esc(l[4]||"bhuvan")}" ${ACTIVE.has("t:"+(l[4]||"bhuvan")+":"+l[0])?"checked":""}> ${esc(l[1])}</label>`).join("")+
+   (ls.length>150?`<div class="m">+${ls.length-150} more: narrow with the filter${e?"":" or drill down to a state"}</div>`:"")}
+ for(const r of catalog){
+  if(!(+r.min_level<=lv&&lv<=+r.max_level&&(r.extent.split(";").includes("IN")||r.extent.split(";").includes(ext))))continue;
+  if(!(match(r.layer_name)||match(r.provider)))continue;
+  const [c,g]=grp(THEME[r.theme]||r.theme||"Other",r.provider);g.h+=catLeaf(r);g.n++;c.n++}
+ let total=0,html="";
+ for(const [cn,c] of C){if(!c.n)continue;if(cn!=BASECLASS)total+=c.n;
+  html+=`<details data-k="${esc(cn)}" ${openKeys.has(cn)||q?"open":""}><summary><b>${esc(cn)}</b> <span class="m">(${c.n})</span></summary>`+
+   [...c.g].map(([w,g])=>{const k=cn+"/"+w;return `<details data-k="${esc(k)}" ${openKeys.has(k)||q?"open":""}><summary>${esc(w)} <span class="m">(${g.n}${g.lab})</span></summary>${g.h}</details>`}).join("")+`</details>`}
+ tree.innerHTML=html||'<div class="m">No layers match.</div>';
+ $("tcount").textContent=`${total} data layers at this level`}
+$("tree").addEventListener("change",ev=>{const i=ev.target,d=i.dataset||{};
+ if(d.srv){const v=SERVERS[d.srv];if(!v)return;wmsLayer("t:"+d.srv+":"+d.k,(d.gwc=="1"&&v.gwc)?v.gwc:v.tile,d.k,i.checked,v.single,!!v.wms13)}
+ else if(d.cat!==undefined)wms(d.cat,i.checked);
+ else if(d.base!==undefined&&i.checked){$("bm").value=d.base;$("bm").onchange({target:$("bm")})}
+ else if(d.xyz)xyzToggle(d.xyz,i.checked)});
+$("tree").addEventListener("input",ev=>{const t=ev.target;if(t.dataset&&t.dataset.gee){const g=geeGet();g[t.dataset.gee]=t.value;try{sessionStorage.setItem("vedika.gee",JSON.stringify(g))}catch(e){}}});
+$("tree").addEventListener("toggle",ev=>{const d=ev.target;if(d.dataset&&d.dataset.k){d.open?openKeys.add(d.dataset.k):openKeys.delete(d.dataset.k)}},true);
+$("tq").oninput=ev=>{TQ=ev.target.value;renderTree()};
 map.on("load",load);
 </script></body></html>

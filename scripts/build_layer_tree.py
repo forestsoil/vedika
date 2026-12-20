@@ -10,6 +10,8 @@ SERVERS = {  # tile = tile requests, gwc = cached tiles (if any), single = free-
  "nbss": {"label": "NBSS&LUP Bhoomi", "tile": "https://bhoomigeoportal-nbsslup.in/geoserver/wms", "gwc": "", "single": "https://bhoomigeoportal-nbsslup.in/geoserver/wms", "wms13": True},
 }
 SOURCE_CLASS = {"nbss": "Soil and land resources (NBSS&LUP)"}
+WRIS = "https://arc.indiawris.gov.in/server/services/%s/MapServer/WMSServer"   # one WMS endpoint per ArcGIS service (data/wris_index.csv)
+WRIS_CLASS = "India-WRIS (water resources)"
 CLASSES = {
  "Land use / land cover": ["sisdpv2", "sisdp", "sisdp_base", "moef", "hs", "coastal"],
  "Urban (NUIS)": ["nuis"],
@@ -26,14 +28,18 @@ rows = []
 for f in sorted(glob.glob("data/*_index.csv")):
     for r in csv.DictReader(open(f, encoding="utf-8")):
         r["source"] = r.get("source") or "bhuvan"; rows.append(r)
-tree = collections.OrderedDict((c, collections.OrderedDict()) for c in list(SOURCE_CLASS.values()) + list(CLASSES) + ["Other"])
+for r in rows:
+    if r["source"].startswith("wris:"):
+        sv = r["source"][5:]; SERVERS[r["source"]] = {"label": "India-WRIS " + sv, "tile": WRIS % sv, "gwc": "", "single": WRIS % sv, "wms13": True}
+tree = collections.OrderedDict((c, collections.OrderedDict()) for c in list(SOURCE_CLASS.values()) + [WRIS_CLASS] + list(CLASSES) + ["Other"])
 n = nb = 0
 for r in rows:
     try: w, e, s, nn = [round(float(x), 3) for x in r["bbox_wgs84"].split()]; bb = [w, s, e, nn]
     except Exception: bb = None; nb += 1
     ws = r["workspace"] or "(none)"
-    label = r["name"].split(":", 1)[-1]
-    c = SOURCE_CLASS.get(r["source"]) or W2C.get(r["workspace"], "Other")
+    wr = r["source"].startswith("wris:")
+    label = r["title"] if wr else r["name"].split(":", 1)[-1]
+    c = WRIS_CLASS if wr else SOURCE_CLASS.get(r["source"]) or W2C.get(r["workspace"], "Other")
     tree[c].setdefault(ws, []).append([r["name"], label, bb, 1 if r["in_gwc"] == "True" else 0, r["source"]])
     n += 1
 out = [{"class": c, "groups": [{"ws": ws, "layers": sorted(l, key=lambda x: x[1].lower())} for ws, l in sorted(g.items())]} for c, g in tree.items() if g]
