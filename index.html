@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VEDIKA demo - West Bengal</title>
+<title>VEDIKA demo - India</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
@@ -27,10 +27,11 @@ label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;pa
 <div id="map"></div>
 <aside>
 <h1>VEDIKA <span class="m">demo</span></h1>
-<div class="sub">India &gt; West Bengal &gt; district &gt; block &gt; village. Click the map or use the selectors. Layer list changes with level.</div>
+<div class="sub">India &gt; state / UT &gt; district &gt; block &gt; village. Click the map or use the selectors. Layer list changes with level.</div>
 <div id="crumbs"></div>
 <div id="info"></div>
-<label class="m sel">District <select id="sd"></select></label>
+<label class="m sel">State / UT <select id="ss"></select></label>
+<label class="m sel">District <select id="sd" disabled></select></label>
 <label class="m sel">Block <select id="sb" disabled></select></label>
 <label class="m sel">Village <select id="sv" disabled></select></label>
 <div class="m">Basemap <select id="bm"><option value="auto">Auto (imagery on village click)</option><option value="osm">OSM</option><option value="esri">Esri World Imagery</option><option value="s2">Sentinel-2 cloudless (2020)</option><option value="bh">Bhuvan imagery (HYDImagery WMTS)</option></select></div>
@@ -46,7 +47,7 @@ label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;pa
 </aside>
 <script>
 const LEVELS=["Country","State","District","Sub-district / block","Village"];
-const state={level:0,d:null,b:null,sel:null,bbox:null}; // level: 0 India, 1 West Bengal, 2 district, 3 block (villages shown)
+const state={level:0,st:null,d:null,b:null,sel:null,bbox:null}; // level: 0 India, 1 state/UT, 2 district, 3 block (villages shown)
 let catalog=[],data={};
 
 const map=new maplibregl.Map({container:"map",center:[82.5,22.5],zoom:3.6,
@@ -73,21 +74,25 @@ function parseCSV(t){const rows=[];let r=[],c="",q=false;
  if(c||r.length){r.push(c);rows.push(r)}
  const h=rows.shift();return rows.filter(x=>x.length==h.length).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]])))}
 
+const STATES={an:["Andaman & Nicobar Islands","ANDAMAN & NICOBAR"],ap:["Andhra Pradesh","ANDHRA PRADESH"],ar:["Arunachal Pradesh","ARUNACHAL PRADESH"],as:["Assam","ASSAM"],br:["Bihar","BIH>R"],cg:["Chhattisgarh","CHHAtT|SGARH"],ch:["Chandigarh","CHAND|GARH"],dh_dd:["Dadra & Nagar Haveli and Daman & Diu","DADRA, NAGAR HAVELI, DAMAN AND DIU"],dl:["Delhi","DELHI"],ga:["Goa","GOA"],gj:["Gujarat","GUJARAT"],hp:["Himachal Pradesh","HIMACHAL PRADESH"],hr:["Haryana","HARYANA"],jh:["Jharkhand","JHARKHAND"],jk:["Jammu & Kashmir","JAMMU AND KASHMIR"],ka:["Karnataka","KARNATAKA"],kl:["Kerala","KERALA"],ld:["Lakshadweep","LAKSHADWEEP"],lk:["Ladakh","LADAKH"],mh:["Maharashtra","MAHARASHTRA"],ml:["Meghalaya","MEGHALAYA"],mn:["Manipur","MANIPUR"],mp:["Madhya Pradesh","MADHYA PRADESH"],mz:["Mizoram","MIZORAM"],nl:["Nagaland","NAGALAND"],or:["Odisha","ODISHA"],pb:["Punjab","PUNJAB"],py:["Puducherry","PUDUCHERRY"],rj:["Rajasthan","RAJASTHAN"],sk:["Sikkim","SIKKIM"],tn:["Tamil Nadu","TAMIL NADU"],tr:["Tripura","TRIPURA"],ts:["Telangana","TELANGANA"],uk:["Uttarakhand","UTTARAKHAND"],up:["Uttar Pradesh","UTTAR PRADESH"],wb:["West Bengal","WEST BENGAL"]}; // code -> [name, label in data/india_states.geojson]; files: data/<code>_d.geojson, _b.geojson, vill/<code>/<district>.json
+const sname=()=>state.st?STATES[state.st][0]:"India";
+const hov={},scache=new Map();
 const VPATH="data/vill/",VEXT=".json",vcache=new Map();
 const $=id=>document.getElementById(id);
 const byName=(a,b)=>a[1].localeCompare(b[1]);
 const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
 async function load(){
  const J=f=>fetch("data/"+f).then(r=>{if(!r.ok)throw new Error(f+" "+r.status);return r.json()});
- let s,d,b,ind,c;
- try{[s,d,b,ind,c]=await Promise.all([J("wb_state.geojson"),J("wb_d.geojson"),J("wb_b.geojson"),
+ let s,ind,c;
+ try{[s,ind,c]=await Promise.all([J("india_states.geojson"),
   fetch("data/india.geojson").then(r=>r.json()).catch(()=>null),fetch("data/catalog_demo.csv").then(r=>r.text())])}
  catch(e){console.error(e);show(`<div class="card"><b>Data failed to load</b><span class="m">${esc(e.message)}</span></div>`);return}
- data={s,d,b,i:ind,v:{type:"FeatureCollection",features:[]},db:{},bb:{},dn:{},bn:{},bl:{}};
- d.features.forEach(f=>{const p=f.properties;data.db[p.d]=bboxOf({features:[f]});data.dn[p.d]=pick(p,"district")||p.d});
- b.features.forEach(f=>{const p=f.properties;data.bb[p.b]=bboxOf({features:[f]});data.bn[p.b]=pick(p,"sub_dist")||p.b;(data.bl[p.d]=data.bl[p.d]||[]).push(p.b)});
+ const byOut=Object.fromEntries(Object.entries(STATES).map(([k,v])=>[v[1],k])),E={type:"FeatureCollection",features:[]};
+ s.features.forEach((f,i)=>{f.id=i;const k=byOut[f.properties.state];if(k)f.properties.code=k});
+ data={s,d:E,b:E,i:ind,v:E,db:{},bb:{},dn:{},bn:{},bl:{}};
  catalog=parseCSV(c);
- $("sd").innerHTML=opt("","- district -")+Object.entries(data.dn).sort(byName).map(([k,n])=>opt(k,n)).join("");
+ $("ss").innerHTML=opt("","- state / UT -")+Object.entries(STATES).map(([k,v])=>[k,v[0]]).sort(byName).map(([k,n])=>opt(k,n)).join("");
+ $("ss").onchange=e=>e.target.value?selectState(e.target.value):go(0);
  $("sd").onchange=e=>e.target.value?selectDistrict(e.target.value):go(1);
  $("sb").onchange=e=>e.target.value?selectBlock(e.target.value):go(2);
  $("sv").onchange=e=>{if(e.target.value!=="")pickVillage(+e.target.value)};
@@ -98,12 +103,12 @@ async function load(){
  if(ind){map.addSource("india",{type:"geojson",data:ind});
   map.addLayer({id:"india-fill",type:"fill",source:"india",maxzoom:7,paint:{"fill-color":"#f7f9fa","fill-opacity":.95}})}
  map.addSource("state",{type:"geojson",data:s});
- map.addSource("dist",{type:"geojson",data:d,promoteId:"d"});
- map.addSource("blk",{type:"geojson",data:b,promoteId:"b"});
+ map.addSource("dist",{type:"geojson",data:E,promoteId:"d"});
+ map.addSource("blk",{type:"geojson",data:E,promoteId:"b"});
  map.addSource("vill",{type:"geojson",data:data.v});
  const H=["case",["boolean",["feature-state","h"],false],.55,.22],none={visibility:"none"};
- map.addLayer({id:"state-fill",type:"fill",source:"state",paint:{"fill-color":"#0b6e4f","fill-opacity":.25}});
- map.addLayer({id:"state-line",type:"line",source:"state",paint:{"line-color":"#0b6e4f","line-width":2}});
+ map.addLayer({id:"state-fill",type:"fill",source:"state",filter:["has","code"],paint:{"fill-color":"#0b6e4f","fill-opacity":["case",["boolean",["feature-state","h"],false],.5,.22]}});
+ map.addLayer({id:"state-line",type:"line",source:"state",filter:["has","code"],paint:{"line-color":"#0b6e4f","line-width":.6}});
  map.addLayer({id:"dist-fill",type:"fill",source:"dist",layout:none,paint:{"fill-color":"#0b6e4f","fill-opacity":H}});
  map.addLayer({id:"dist-line",type:"line",source:"dist",layout:none,paint:{"line-color":"#0b6e4f","line-width":1}});
  map.addLayer({id:"dist-sel",type:"line",source:"dist",layout:none,paint:{"line-color":"#d98e04","line-width":2.5}});
@@ -114,25 +119,41 @@ async function load(){
  map.addLayer({id:"vill-line",type:"line",source:"vill",layout:none,paint:{"line-color":"#1b4f7c","line-width":.7}});
  map.addLayer({id:"vill-hl",type:"line",source:"vill",layout:none,paint:{"line-color":"#d98e04","line-width":3}});
  if(ind)map.addLayer({id:"india-line",type:"line",source:"india",paint:{"line-color":"#1c2530","line-width":1.4}});
- map.on("click","state-fill",()=>{if(state.level==0)go(1)});
+ map.on("click","state-fill",e=>{if(state.level==0)selectState(e.features[0].properties.code)});
  map.on("click","dist-fill",e=>selectDistrict(e.features[0].properties.d));
  map.on("click","blk-fill",e=>selectBlock(e.features[0].properties.b));
  map.on("click","vill-fill",e=>pickVillage(e.features[0].properties._i));
- const hov={};
- for(const [l,src] of [["dist-fill","dist"],["blk-fill","blk"]]){
+ for(const [l,src] of [["state-fill","state"],["dist-fill","dist"],["blk-fill","blk"]]){
   map.on("mousemove",l,e=>{const id=e.features[0].id;if(hov[src]!==undefined&&hov[src]!==id)map.setFeatureState({source:src,id:hov[src]},{h:false});hov[src]=id;map.setFeatureState({source:src,id:id},{h:true})});
   map.on("mouseleave",l,()=>{if(hov[src]!==undefined)map.setFeatureState({source:src,id:hov[src]},{h:false});hov[src]=undefined})}
  for(const l of ["state-fill","dist-fill","blk-fill","vill-fill"]){map.on("mouseenter",l,()=>map.getCanvas().style.cursor="pointer");map.on("mouseleave",l,()=>map.getCanvas().style.cursor="")}
- go(0);
+ const h0=location.hash.slice(1);if(STATES[h0])selectState(h0);else go(0);
 }
+
+// ---- state / UT: district and block outlines are loaded on demand (data/<code>_d.geojson, _b.geojson)
+async function selectState(st){
+ if(!STATES[st])return;
+ show(`<div class="card"><b>${esc(STATES[st][0])}</b><span class="m">loading districts and blocks...</span></div>`);
+ try{
+  if(!scache.has(st)){const J=f=>fetch("data/"+st+"_"+f+".geojson").then(r=>{if(!r.ok)throw new Error("data/"+st+"_"+f+".geojson "+r.status);return r.json()});
+   scache.set(st,await Promise.all([J("d"),J("b")]))}}
+ catch(e){console.error(e);show(`<div class="card"><b>Data failed to load</b><span class="m">${esc(e.message)}</span></div>`);return}
+ const [d,b]=scache.get(st);
+ data.d=d;data.b=b;data.db={};data.dn={};data.bb={};data.bn={};data.bl={};hov.dist=hov.blk=undefined;
+ d.features.forEach(f=>{const p=f.properties;data.db[p.d]=bboxOf({features:[f]});data.dn[p.d]=pick(p,"district")||p.d});
+ b.features.forEach(f=>{const p=f.properties;data.bb[p.b]=bboxOf({features:[f]});data.bn[p.b]=pick(p,"sub_dist")||p.b;(data.bl[p.d]=data.bl[p.d]||[]).push(p.b)});
+ map.getSource("dist").setData(d);map.getSource("blk").setData(b);
+ $("sd").innerHTML=opt("","- district -")+Object.entries(data.dn).sort(byName).map(([k,n])=>opt(k,n)).join("");
+ state.st=st;state.d=null;state.b=null;state.level=1;setView()}
 
 // ---- villages are loaded per district (full geometry, needed for the WMS clip)
 async function showVillages(d){
  try{
-  if(!vcache.has(d)){const r=await fetch(VPATH+encodeURIComponent(d)+VEXT);if(!r.ok)throw new Error(VPATH+d+VEXT+" "+r.status);
-   const fc=await r.json();fc.features.forEach((f,i)=>f.properties._i=i);vcache.set(d,fc)}
+  const key=state.st+"/"+d;
+  if(!vcache.has(key)){const u=VPATH+state.st+"/"+encodeURIComponent(d)+VEXT,r=await fetch(u);if(!r.ok)throw new Error(u+" "+r.status);
+   const fc=await r.json();fc.features.forEach((f,i)=>f.properties._i=i);vcache.set(key,fc)}
   if(state.d!==d)return false;
-  const fc=vcache.get(d);if(data.v!==fc){data.v=fc;map.getSource("vill").setData(fc)}
+  const fc=vcache.get(key);if(data.v!==fc){data.v=fc;map.getSource("vill").setData(fc)}
   return true}
  catch(e){console.error(e);show(`<div class="card"><b>Villages failed to load</b><span class="m">${esc(e.message)}</span></div>`);return false}}
 function fillVillages(){
@@ -153,13 +174,13 @@ function bboxOf(fc){let b=[180,90,-180,-90];const f=c=>typeof c[0]=="number"?(b=
  fc.features.forEach(x=>f(x.geometry.coordinates));return b}
 const vis=(id,on)=>map.setLayoutProperty(id,"visibility",on?"visible":"none");
 
-function go(l){state.level=l;if(l<2)state.d=null;if(l<3)state.b=null;setView()}
+function go(l){state.level=l;if(l<2)state.d=null;if(l<3)state.b=null;if(l==0)state.st=null;setView()}
 function setView(){
  const l=state.level,d=state.d||"",b=state.b||"",V=(id,on)=>vis(id,on),F=(id,f)=>map.setFilter(id,f);
  state.sel=null;clearClip();
- state.bbox=l==0?null:l==1?bboxOf(data.s):l==2?data.db[d]:data.bb[b];
+ state.bbox=l==0?null:l==1?bboxOf(data.d):l==2?data.db[d]:data.bb[b];
  if($("bm").value=="auto")setBase("auto0");
- V("state-fill",l<=1);V("state-line",l<=1);
+ V("state-fill",l==0);V("state-line",true);F("state-line",l==0?["has","code"]:["==",["get","code"],state.st||""]);map.setPaintProperty("state-line","line-width",l==0?.6:2.2);
  V("dist-fill",l==1);V("dist-line",l>=1);V("dist-sel",l>=2);
  V("blk-fill",l>=2);V("blk-line",l>=2);V("blk-sel",l==3);
  V("vill-fill",l==3);V("vill-line",l==3);V("vill-hl",l==3);
@@ -168,23 +189,23 @@ function setView(){
  F("blk-line",["==",["get","d"],d]);F("blk-sel",["==",["get","b"],b]);
  F("vill-fill",["==",["get","b"],b]);F("vill-line",["==",["get","b"],b]);F("vill-hl",["==",["get","_i"],-1]);
  map.fitBounds(l==0?[68,6,98,38]:state.bbox,{padding:l==0?20:30});
- $("sd").value=d;
+ $("ss").value=state.st||"";$("sd").disabled=l<1;$("sd").value=d;try{history.replaceState(null,"",state.st?"#"+state.st:location.pathname+location.search)}catch(e){}
  const sb=$("sb");
  if(l>=2){if(sb.dataset.d!==d){sb.innerHTML=opt("","- block -")+(data.bl[d]||[]).map(k=>[k,data.bn[k]]).sort(byName).map(([k,n])=>opt(k,n)).join("");sb.dataset.d=d}sb.disabled=false;sb.value=b}
  else{sb.innerHTML="";sb.dataset.d="";sb.disabled=true}
  if(l<3){$("sv").innerHTML="";$("sv").disabled=true}
- if(l==0)show(`<div class="card"><b>India</b><span class="m">Click West Bengal (shaded) to drill down.</span></div>`);
- if(l==1)show(`<div class="card"><b>West Bengal</b><span class="m">${data.d.features.length} districts, ${data.b.features.length} blocks. Click a district or pick one below.</span></div>`);
+ if(l==0)show(`<div class="card"><b>India</b><span class="m">Click a state / UT (shaded) or pick one below to drill down.</span></div>`);
+ if(l==1)show(`<div class="card"><b>${esc(sname())}</b><span class="m">${data.d.features.length} districts, ${data.b.features.length} blocks. Click a district or pick one below.</span></div>`);
  if(l==2)show(`<div class="card"><b>${esc(data.dn[d])}</b><span class="m">${(data.bl[d]||[]).length} blocks. Click a block or pick one below.</span></div>`);
  if(l==3)show(`<div class="card"><b>${esc(data.bn[b])}</b><span class="m">${esc(data.dn[d])} district &middot; loading villages...</span></div>`);
  crumbs();layers();renderTree();
 }
-function crumbs(){const p=[["India",0]];if(state.level>=1)p.push(["West Bengal",1]);if(state.level>=2)p.push([data.dn[state.d],2]);if(state.level>=3)p.push([data.bn[state.b],3]);
+function crumbs(){const p=[["India",0]];if(state.level>=1)p.push([sname(),1]);if(state.level>=2)p.push([data.dn[state.d],2]);if(state.level>=3)p.push([data.bn[state.b],3]);
  $("crumbs").innerHTML=p.map(([n,l],i)=>i<p.length-1?`<a onclick="go(${l})">${esc(n)}</a>`:`<b>${esc(n)}</b>`).join(" &gt; ")+`<span class="lvl">${LEVELS[state.level]}</span>`}
 function show(h){document.getElementById("info").innerHTML=h}
 function layers(){
  // map-view level -> catalog level: country=0, state=1, district=2, block view shows villages so lists village-level data (4)
- const lv=state.level==3?4:state.level, ext=state.level>=1?"WB":"IN";
+ const lv=state.level==3?4:state.level, ext=state.level>=1?state.st.toUpperCase():"IN";
  const rows=catalog.filter(r=>+r.min_level<=lv&&lv<=+r.max_level&&(r.extent.split(";").includes("IN")||r.extent.split(";").includes(ext)));
  document.getElementById("layers").innerHTML=`<div class="m">${rows.length} of ${catalog.length} catalog layers apply at <b>${LEVELS[lv]}</b> level</div>`+
   rows.map(r=>{const self=r.access_method.startsWith("self-hosted");
