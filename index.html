@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VEDIKA v0.17 - All-India</title>
+<title>VEDIKA v0.20 - All-India</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js"></script>
 <style>
 :root{--bg:#fff;--fg:#1c2530;--mut:#5b6773;--line:#d9dee3;--acc:#0b6e4f;--panel:#f6f8f9}
 @media(prefers-color-scheme:dark){:root{--bg:#14181c;--fg:#e6ebef;--mut:#9aa7b2;--line:#2a323a;--acc:#4cc38a;--panel:#1a2026}}
@@ -24,6 +26,7 @@ label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;pa
 .cl{border-top:1px solid var(--line);padding:4px 0 4px 14px}.cl label{font-size:12px}.cl a{display:block;word-break:break-all;font-size:11px}.warn{border:1px dashed #b26a00;border-radius:4px;padding:4px 6px;margin:4px 0;font-size:11px}.warn label{display:block;margin:3px 0}.warn input{width:100%;font:inherit;padding:2px 4px}
 #tree{max-height:64vh;overflow:auto;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 8px}
 @media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55vh 1fr}aside{border-left:0;border-top:1px solid var(--line)}}
+#dl button{font:inherit;margin:2px 4px 2px 0;padding:2px 6px}#dl label{display:block;margin:3px 0}#dlout a{display:block;word-break:break-all;margin:2px 0}#dlout table{margin-top:4px}
 </style></head><body>
 <div id="map"></div>
 <aside>
@@ -38,7 +41,12 @@ label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;pa
 <select id="bm" hidden></select>
 <div class="m">Layer opacity <input type="range" id="op" min="10" max="100" value="75"></div>
 <div id="lstat" style="margin:6px 0;padding:4px 6px;border:1px dashed var(--line)"><span class="m">Tick a layer to see its load status here.</span></div>
-<div id="legend"></div>
+<div id="dl" class="card"><b>Download rasters (GeoTIFF)</b>
+<label class="m sel">Clip land cover to <select id="dlclip"><option value="auto">deepest selected (auto)</option><option value="village">village</option><option value="block">block</option><option value="district">district</option><option value="state">state</option><option value="none">nothing (whole view)</option></select></label>
+<label class="m sel">Detail <select id="dlres"><option value="zoom">match current zoom</option><option value="native">native / maximum</option></select></label>
+<button id="dlv">Current view</button><button id="dlu" disabled>Selected unit (pick one)</button><button id="dst" disabled>Class areas (ha)</button>
+<div id="cogstat" class="m"></div><div id="dlout" class="m"></div></div>
+<div id="legend"></div><div id="clegend"></div>
 <h3>Layers <span id="tcount" class="m"></span></h3>
 <div class="m">One tree, filtered to the current level and extent. Tick a WMS layer, then click a village to fetch it clipped to that village. Entries without a checkbox have no tile service: provider, licence and link only.</div>
 <input id="tq" placeholder="filter layers (e.g. lulc, road, wb_)">
@@ -177,7 +185,7 @@ function pickVillage(i){const full=data.v.features[i];if(!full)return;const p=fu
  map.setFilter("vill-hl",["==",["get","_i"],i]);
  if($("bm").value=="auto")setBase("esri");
  map.fitBounds(bboxOf({features:[full]}),{padding:60,maxZoom:17});
- state.sel=full;clip(full);$("sv").value=String(i);
+ state.sel=full;clip(full);$("sv").value=String(i);updDl();cogRefresh();
  show(`<div class="card"><b>${esc(vname(p))||"Village"}</b><table>${Object.entries(p).filter(([k])=>k[0]!="_"&&k!="d"&&k!="b").map(([k,v])=>`<tr><td class="m">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></div>`)}
 
 function bboxOf(fc){let b=[180,90,-180,-90];const f=c=>typeof c[0]=="number"?(b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])]):c.forEach(f);
@@ -208,7 +216,7 @@ function setView(){
  if(l==1)show(`<div class="card"><b>${esc(sname())}</b><span class="m">${data.d.features.length} districts, ${data.b.features.length} blocks. Click a district or pick one below.</span></div>`);
  if(l==2)show(`<div class="card"><b>${esc(data.dn[d])}</b><span class="m">${(data.bl[d]||[]).length} blocks. Click a block or pick one below.</span></div>`);
  if(l==3)show(`<div class="card"><b>${esc(data.bn[b])}</b><span class="m">${esc(data.dn[d])} district &middot; loading villages...</span></div>`);
- crumbs();renderTree();
+ crumbs();renderTree();updDl();cogRefresh();
 }
 function crumbs(){const p=[["India",0]];if(state.level>=1)p.push([sname(),1]);if(state.level>=2)p.push([data.dn[state.d],2]);if(state.level>=3)p.push([data.bn[state.b],3]);
  $("crumbs").innerHTML=p.map(([n,l],i)=>i<p.length-1?`<a onclick="go(${l})">${esc(n)}</a>`:`<b>${esc(n)}</b>`).join(" &gt; ")+`<span class="lvl">${LEVELS[state.level]}</span>`}
@@ -281,7 +289,7 @@ map.on("data",e=>{if(e.sourceId&&e.sourceDataType==="content"){STAT[e.sourceId]=
 map.on("error",e=>{const id=e.sourceId;if(!id)return;const er=e.error||{};STAT[id]="error "+(er.status||er.message||"");renderStat()});
 document.getElementById("op").oninput=ev=>{OP=ev.target.value/100;
  for(const k of ACTIVE.keys()){const id="w-"+k;if(map.getLayer(id))map.setPaintProperty(id,"raster-opacity",OP)}
- DOMIMG.forEach(d=>d.el.style.opacity=OP);CLIPDOM.forEach(c=>c.el.style.opacity=OP);
+ if(map.getLayer("cog-l"))map.setPaintProperty("cog-l","raster-opacity",OP);DOMIMG.forEach(d=>d.el.style.opacity=OP);CLIPDOM.forEach(c=>c.el.style.opacity=OP);
  clipIds.forEach(id=>map.setPaintProperty(id,"raster-opacity",OP))};
 // ---- ONE tree: class > group > layer. Sources: basemaps + XYZ overlays (built in), Bhuvan/Bhoomi/India-WRIS WMS (data/bhuvan_layer_tree.json), catalog rows (data/catalog_demo.csv)
 const BASECLASS="Basemaps and imagery";
@@ -309,6 +317,8 @@ function renderTree(){
   g.h+=`<label class="lf"><input type="radio" name="base" data-base="${b[0]}" ${$("bm").value==b[0]?"checked":""}> ${esc(b[1])} <span class="m">${esc(b[2])}</span></label>`;g.n++;c.n++}
  for(const [k,x] of Object.entries(XYZO)){if(!match(x.name))continue;const [c,g]=grp(BASECLASS,"XYZ overlays");
   g.h+=`<label class="lf"><input type="checkbox" data-xyz="${k}" ${XON.has(k)?"checked":""}> ${esc(x.name)} <span class="m">${esc(x.lic)}</span></label>`;g.n++;c.n++}
+ for(const [k,x] of Object.entries(COGS)){if(!match(x.name)&&!match("ghlc land cover opengeohub"))continue;const [c,g]=grp("Land use / land cover","OpenGeoHub GHLC land cover (COG, CC BY 4.0)");
+  g.h+=`<label class="lf"><input type="checkbox" data-cog="${k}" ${COGON===k?"checked":""}> ${esc(x.name)}</label>`;g.n++;c.n++}
  for(const cl of TREE)for(const gr of cl.groups){
   const ls=gr.layers.filter(l=>hit(l[2],e)&&(match(l[1])||match(gr.ws)));if(!ls.length)continue;
   const [c,g]=grp(cl.class,gr.ws),s0=ls[0][4];
@@ -329,9 +339,179 @@ $("tree").addEventListener("change",ev=>{const i=ev.target,d=i.dataset||{};
  if(d.srv){const v=SERVERS[d.srv];if(!v)return;wmsLayer("t:"+d.srv+":"+d.k,(d.gwc=="1"&&v.gwc)?v.gwc:v.tile,d.k,i.checked,v.single,!!v.wms13)}
  else if(d.cat!==undefined)wms(d.cat,i.checked);
  else if(d.base!==undefined&&i.checked){$("bm").value=d.base;$("bm").onchange({target:$("bm")})}
+ else if(d.cog)cogToggle(d.cog,i.checked);
  else if(d.xyz)xyzToggle(d.xyz,i.checked)});
 $("tree").addEventListener("input",ev=>{const t=ev.target;if(t.dataset&&t.dataset.gee){const g=geeGet();g[t.dataset.gee]=t.value;try{sessionStorage.setItem("vedika.gee",JSON.stringify(g))}catch(e){}}});
 $("tree").addEventListener("toggle",ev=>{const d=ev.target;if(d.dataset&&d.dataset.k){d.open?openKeys.add(d.dataset.k):openKeys.delete(d.dataset.k)}},true);
 $("tq").oninput=ev=>{TQ=ev.target.value;renderTree()};
+// ================= OpenGeoHub GHLC land cover: Cloud-Optimized GeoTIFF (EPSG:4326) read in the browser by HTTP range request =================
+const COG_BASE=new URLSearchParams(location.search).get("cogbase")||"https://data.source.coop/opengeohub/ogh-ghlc10/"; // ?cogbase=https://your-proxy/path/ if the host sends no CORS headers
+const COGS={};
+for(const y of [2020,2021,2022,2023,2024])COGS["g30_"+y]={name:"GHLC30 "+y+" (30 m)",file:"land.cover_ifad.mcdt_c_30m_s_"+y+"0101_"+y+"1231_go_epsg.4326_v1.2.tif",qml:"lc_30m_lv2.qml"};
+COGS.g10_2020={name:"GHLC10 2020 (10 m)",file:"land.cover_ifad.mcdt_c_10m_s_20200101_20201231_go_epsg.4326_v1.2.tif",qml:"lc_10m_lv2.qml"};
+let COGON=null,cogSeq=0,cogT=null,POOL=null,COGURL=null;const MAXDL=16e6,MAXVIEW=6e6;
+// GHLC files are ZSTD-compressed (TIFF compression 50000) with horizontal predictor; geotiff.js has no ZSTD decoder, so add one (fzstd). Decoding runs on the main thread (no worker pool).
+GeoTIFF.addDecoder(50000,async()=>class extends GeoTIFF.BaseDecoder{decodeBlock(buf){const o=fzstd.decompress(new Uint8Array(buf));return o.buffer.slice(o.byteOffset,o.byteOffset+o.byteLength)}});
+const tmo=(p,ms,l)=>{let t;return Promise.race([p,new Promise((_,j)=>{t=setTimeout(()=>j(new Error(l+" timed out after "+ms/1000+" s")),ms)})]).finally(()=>clearTimeout(t))};
+const iy=y=>Math.atan(Math.sinh(y/6378137))*180/Math.PI;
+const setCS=m=>{$("cogstat").textContent=m||""};
+const mkCanvas=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c};
+const BLANK=mkCanvas(1,1).toDataURL();
+
+function openCog(k){const c=COGS[k];
+ if(!c.p)c.p=(async()=>{const t=await GeoTIFF.fromUrl(COG_BASE+c.file),n=await t.getImageCount(),imgs=[];
+  for(let i=0;i<n;i++)imgs.push(await t.getImage(i));
+  c.bb=imgs[0].getBoundingBox();c.res=imgs.map(im=>(c.bb[2]-c.bb[0])/im.getWidth());c.nd=imgs[0].getGDALNoData();c.imgs=imgs;return c})().catch(e=>{c.p=null;throw e});
+ return c.p}
+// coarsest image (full-res or overview) whose pixel is not coarser than the wanted pixel size
+function pickImg(c,tres){let b=0;for(let i=0;i<c.res.length;i++)if(c.res[i]<=tres*1.0001)b=i;return b}
+function winOf(c,i,bb){const im=c.imgs[i],IW=im.getWidth(),IH=im.getHeight(),rx=(c.bb[2]-c.bb[0])/IW,ry=(c.bb[3]-c.bb[1])/IH,
+ x0=Math.max(0,Math.floor((bb[0]-c.bb[0])/rx+1e-6)),x1=Math.min(IW,Math.ceil((bb[2]-c.bb[0])/rx-1e-6)),
+ y0=Math.max(0,Math.floor((c.bb[3]-bb[3])/ry+1e-6)),y1=Math.min(IH,Math.ceil((c.bb[3]-bb[1])/ry-1e-6));
+ return {x0,x1,y0,y1,rx,ry,w:Math.max(0,x1-x0),h:Math.max(0,y1-y0)}}
+const winPx=(c,i,bb)=>{const q=winOf(c,i,bb);return q.w*q.h};
+async function readWin(c,i,bb){const q=winOf(c,i,bb);if(!q.w||!q.h)return null;
+ const o={window:[q.x0,q.y0,q.x1,q.y1],samples:[0]};let r;
+ try{r=await c.imgs[i].readRasters(POOL?{...o,pool:POOL}:o)}catch(e){if(!POOL)throw e;POOL=null;r=await c.imgs[i].readRasters(o)}
+ return {a:r[0],w:q.w,h:q.h,rx:q.rx,ry:q.ry,i,bb:[c.bb[0]+q.x0*q.rx,c.bb[3]-q.y1*q.ry,c.bb[0]+q.x1*q.rx,c.bb[3]-q.y0*q.ry]}}
+const mPerPx=(win,lat)=>win.rx*111320*Math.cos(lat*Math.PI/180);
+
+// ---- legend: parsed at run time from the QGIS .qml next to the raster; falls back to generated colours
+let _cx=null;const rgba=css=>{_cx=_cx||mkCanvas(1,1).getContext("2d",{willReadFrequently:true});_cx.clearRect(0,0,1,1);_cx.fillStyle=css;_cx.fillRect(0,0,1,1);return _cx.getImageData(0,0,1,1).data};
+async function getPal(c){if(c.lut)return c;
+ let list=[],disc=false;
+ try{const t=await(await fetch(COG_BASE+c.qml)).text(),d=new DOMParser().parseFromString(t,"text/xml"),rs=d.querySelector("colorrampshader");
+  disc=!!rs&&/DISCRETE/i.test(rs.getAttribute("colorRampType")||"");
+  list=[...d.querySelectorAll("paletteEntry,item")].map(e=>({v:+e.getAttribute("value"),l:e.getAttribute("label")||"",c:e.getAttribute("color")||"#888888",a:e.getAttribute("alpha")==null?255:+e.getAttribute("alpha")})).filter(x=>Number.isFinite(x.v)).sort((a,b)=>a.v-b.v);
+  if(!list.length)throw new Error("no palette entries")}
+ catch(e){console.warn("legend "+c.qml+" not read ("+e.message+"); using generated colours");disc=false;list=[];for(let v=1;v<=60;v++)list.push({v,l:"class "+v,c:"hsl("+(v*47%360)+" 60% 50%)",a:255});c.legendNote=true}
+ const ent=new Int16Array(65536).fill(-1),lut=new Uint32Array(65536);let prev=-1;
+ list.forEach((e,j)=>{const lo=disc?prev+1:e.v;for(let v=Math.max(0,lo);v<=Math.min(65535,e.v);v++)ent[v]=j;prev=e.v});
+ list.forEach(e=>{const q=rgba(e.c);e.px=((e.a<<24)|(q[2]<<16)|(q[1]<<8)|q[0])>>>0});
+ for(let v=0;v<65536;v++)if(ent[v]>=0&&list[ent[v]].a>0)lut[v]=list[ent[v]].px;
+ c.list=list;c.ent=ent;c.lut=lut;return c}
+
+// ---- the unit (state > district > block > village) currently selected, with outline rings and bbox
+function unitAt(l){
+ const ringsOf=g=>g.type=="Polygon"?g.coordinates:g.coordinates.flat(),mk=(f,name,lvl)=>f?{name,lvl,rings:ringsOf(f.geometry),bbox:bboxOf({features:[f]})}:null;
+ if(l=="village")return state.sel?mk(state.sel,vname(state.sel.properties)||"village","village"):null;
+ if(l=="block")return state.level>=3&&state.b?mk(data.b.features.find(f=>f.properties.b==state.b),data.bn[state.b],"block"):null;
+ if(l=="district")return state.level>=2&&state.d?mk(data.d.features.find(f=>f.properties.d==state.d),data.dn[state.d],"district"):null;
+ if(l=="state")return state.level>=1&&state.st?mk(data.s.features.find(f=>f.properties.code==state.st),sname(),"state"):null;
+ return null}
+const selUnit=()=>unitAt("village")||unitAt("block")||unitAt("district")||unitAt("state");
+// unit the raster is clipped to: chosen in the "Clip land cover to" selector (auto = deepest selected)
+function clipU(){const v=$("dlclip").value;return v=="none"?null:v=="auto"?selUnit():unitAt(v)}
+const dlUnit=()=>clipU()||selUnit();
+// polygon rasterised on a canvas; returns RGBA array (alpha>=128 = inside)
+function maskOf(rings,W,H,xy){const c=mkCanvas(W,H),g=c.getContext("2d");g.beginPath();
+ for(const r of rings){r.forEach((p,j)=>{const q=xy(p[0],p[1]);j?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath()}
+ g.fill("evenodd");return g.getImageData(0,0,W,H).data}
+const viewBB=()=>{const b=map.getBounds();return [Math.max(-180,b.getWest()),Math.max(-85,b.getSouth()),Math.min(180,b.getEast()),Math.min(85,b.getNorth())]};
+
+// ---- on-screen layer
+function cogToggle(k,on){COGON=on?k:null;
+ if(on){if(!map.getSource("cog")){map.addSource("cog",{type:"image",url:BLANK,coordinates:[[0,1],[1,1],[1,0],[0,0]]});
+   map.addLayer({id:"cog-l",type:"raster",source:"cog",paint:{"raster-opacity":OP,"raster-resampling":"nearest","raster-fade-duration":0}},"state-fill")}
+  map.setLayoutProperty("cog-l","visibility","visible");renderCog()}
+ else{cogSeq++;if(map.getLayer("cog-l"))map.setLayoutProperty("cog-l","visibility","none");$("clegend").innerHTML="";setCS("")}
+ renderTree()}
+function cogRefresh(){clearTimeout(cogT);if(COGON)cogT=setTimeout(renderCog,300)}
+const clearCogImg=()=>{const s=map.getSource("cog");if(s)s.updateImage({url:BLANK,coordinates:[[0,1],[1,1],[1,0],[0,0]]});$("clegend").innerHTML=""};
+async function renderCog(){
+ if(!COGON)return;const seq=++cogSeq,k=COGON;
+ try{
+  setCS("reading "+COGS[k].name+" ...");
+  const c=await tmo(openCog(k),40000,"opening the COG");await tmo(getPal(c),15000,"legend");if(seq!==cogSeq)return;
+  let bb=viewBB();const u=clipU(),clipOn=!!u,want=$("dlclip").value;
+  if(clipOn)bb=[Math.max(bb[0],u.bbox[0]),Math.max(bb[1],u.bbox[1]),Math.min(bb[2],u.bbox[2]),Math.min(bb[3],u.bbox[3])];
+  if(bb[2]<=bb[0]||bb[3]<=bb[1]){clearCogImg();setCS("selected unit is out of view");return}
+  const p0=map.project([bb[0],bb[3]]),p1=map.project([bb[2],bb[1]]);
+  let W=Math.max(2,Math.round(p1.x-p0.x)),H=Math.max(2,Math.round(p1.y-p0.y));const f=Math.min(1,2000/W,2000/H);W=Math.max(2,Math.round(W*f));H=Math.max(2,Math.round(H*f));
+  let i=pickImg(c,(bb[2]-bb[0])/W);while(i<c.imgs.length-1&&winPx(c,i,bb)>MAXVIEW)i++;
+  if(winPx(c,i,bb)>MAXVIEW*3){clearCogImg();setCS("zoom in: this file has no coarse-enough overview for this extent");return}
+  const win=await tmo(readWin(c,i,bb),90000,"reading tiles");if(seq!==cogSeq)return;if(!win){clearCogImg();setCS("outside raster extent");return}
+  const yN=my(bb[3]),yS=my(bb[1]),a=win.a,nd=c.nd,lut=c.lut,cnt=new Uint32Array(65536);
+  const m=clipOn?maskOf(u.rings,W,H,(lo,la)=>[(lo-bb[0])/(bb[2]-bb[0])*W,(yN-my(la))/(yN-yS)*H]):null;
+  const cv=mkCanvas(W,H),cx=cv.getContext("2d"),img=cx.createImageData(W,H),px=new Uint32Array(img.data.buffer),cols=new Int32Array(W);
+  for(let x=0;x<W;x++)cols[x]=Math.min(win.w-1,Math.max(0,Math.floor((bb[0]+(x+.5)/W*(bb[2]-bb[0])-win.bb[0])/win.rx)));
+  for(let y=0;y<H;y++){const lat=iy(yN-(y+.5)/H*(yN-yS)),r=Math.min(win.h-1,Math.max(0,Math.floor((win.bb[3]-lat)/win.ry)))*win.w;
+   for(let x=0;x<W;x++){if(m&&m[(y*W+x)*4+3]<128)continue;const v=a[r+cols[x]];if(v===nd)continue;const col=lut[v&65535];if(col){px[y*W+x]=col;cnt[v&65535]++}}}
+  cx.putImageData(img,0,0);
+  cv.toBlob(b=>{if(seq!==cogSeq||!b)return;const s=map.getSource("cog");if(!s)return;const old=COGURL;COGURL=URL.createObjectURL(b);
+   s.updateImage({url:COGURL,coordinates:[[bb[0],bb[3]],[bb[2],bb[3]],[bb[2],bb[1]],[bb[0],bb[1]]]});if(old)setTimeout(()=>URL.revokeObjectURL(old),4000)});
+  const rows=[];let tot=0;for(let v=0;v<65536;v++)if(cnt[v]){rows.push([v,cnt[v]]);tot+=cnt[v]}rows.sort((p,q)=>q[1]-p[1]);
+  $("clegend").innerHTML=`<details class="lg" open><summary class="m">${esc(c.name)}: classes in view (% of drawn pixels)</summary>`+rows.slice(0,24).map(([v,n])=>{const e=c.list[c.ent[v]];
+   return `<div class="m"><span style="display:inline-block;width:10px;height:10px;background:${esc(e?e.c:"#888")};margin-right:4px"></span>${esc(e&&e.l?e.l:"class "+v)} <span class="tag">${v}</span> ${(100*n/tot).toFixed(1)}%</div>`}).join("")+(c.legendNote?'<div class="m">legend file not readable: colours are generated, class numbers are the raster values</div>':"")+`</details>`;
+  setCS(`${c.name}: source pixel ~${mPerPx(win,(bb[1]+bb[3])/2).toFixed(0)} m, ${win.w}x${win.h} read${clipOn?", clipped to "+u.lvl+" "+u.name:""}${!u&&want!="none"&&want!="auto"?" (no "+want+" selected yet: showing the whole view)":""}`)}
+ catch(e){if(seq!==cogSeq)return;console.error(e);setCS("GHLC read failed: "+e.message+" (if the console shows a CORS error, the host sends no Access-Control headers: serve the files via a proxy and open VEDIKA with ?cogbase=https://your-proxy/path/)")}}
+
+// ---- GeoTIFF writer (single band, uncompressed, EPSG:4326, GDAL_NODATA)
+function tiffBytes(a,w,h,bb,rx,ry,nd){
+ const T={Uint8Array:[8,1],Int8Array:[8,2],Uint16Array:[16,1],Int16Array:[16,2],Uint32Array:[32,1],Int32Array:[32,2],Float32Array:[32,3],Float64Array:[64,3]}[a.constructor.name];
+ if(!T)throw new Error("unsupported pixel type "+a.constructor.name);
+ const nb=a.byteLength,gk=new Uint16Array([1,1,0,3, 1024,0,1,2, 1025,0,1,1, 2048,0,1,4326]),
+  sc=new Float64Array([rx,ry,0]),tp=new Float64Array([0,0,0,bb[0],bb[3],0]),ndb=new TextEncoder().encode(String(nd)+"\0"),
+  ent=[[256,4,1,w],[257,4,1,h],[258,3,1,T[0]],[259,3,1,1],[262,3,1,1],[273,4,1,0],[277,3,1,1],[278,4,1,h],[279,4,1,nb],[339,3,1,T[1]],
+   [33550,12,3,new Uint8Array(sc.buffer)],[33922,12,6,new Uint8Array(tp.buffer)],[34735,3,gk.length,new Uint8Array(gk.buffer)],[42113,2,ndb.length,ndb]];
+ let off=8+2+ent.length*12+4;const ex=[];
+ for(const e of ent)if(typeof e[3]!=="number"&&e[3].length>4){if(off&1)off++;e.off=off;off+=e[3].length;ex.push(e)}
+ if(off&1)off++;const dOff=off;ent[5][3]=dOff;
+ const buf=new ArrayBuffer(dOff+nb),dv=new DataView(buf),u8=new Uint8Array(buf);
+ u8.set([73,73,42,0]);dv.setUint32(4,8,true);dv.setUint16(8,ent.length,true);
+ ent.forEach((e,j)=>{const p=10+j*12;dv.setUint16(p,e[0],true);dv.setUint16(p+2,e[1],true);dv.setUint32(p+4,e[2],true);
+  if(typeof e[3]==="number"){e[1]==3?dv.setUint16(p+8,e[3],true):dv.setUint32(p+8,e[3],true)}
+  else if(e[3].length>4)dv.setUint32(p+8,e.off,true);else u8.set(e[3],p+8)});
+ for(const e of ex)u8.set(e[3],e.off);
+ u8.set(new Uint8Array(a.buffer,a.byteOffset,nb),dOff);return buf}
+const safeName=s=>String(s).replace(/[^\p{L}\p{N}._-]+/gu,"_");
+function saveBlob(buf,name,type){const u=URL.createObjectURL(new Blob([buf],{type:type||"image/tiff"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
+const ndOf=(c,a)=>c.nd!=null?c.nd:a instanceof Uint8Array?255:a instanceof Uint16Array?65535:a instanceof Float32Array||a instanceof Float64Array?-9999:0;
+// pixel size for a download: the one drawn at the current zoom, or the file's own; coarsened (overview) until the window fits the cap
+function dlImg(c,bb,native){const vb=map.getBounds();let i=native?0:pickImg(c,(vb.getEast()-vb.getWest())/map.getContainer().clientWidth);
+ while(i<c.imgs.length-1&&winPx(c,i,bb)>MAXDL)i++;
+ if(winPx(c,i,bb)>MAXDL)throw new Error("area too large for the browser and the file has no coarser overview: zoom in or pick a smaller unit");return i}
+async function winForJob(mode,native){const c=await tmo(openCog(COGON),40000,"opening the COG"),u=dlUnit();
+ if(mode=="unit"&&!u)throw new Error("select a state, district, block or village first");
+ const bb=mode=="unit"?u.bbox:viewBB(),i=dlImg(c,bb,native),win=await tmo(readWin(c,i,bb),120000,"reading tiles");if(!win)throw new Error("outside the raster extent");
+ return {c,u,win,mask:mode=="unit"&&$("dlclip").value!="none"?maskOf(u.rings,win.w,win.h,(lo,la)=>[(lo-win.bb[0])/win.rx,(win.bb[3]-la)/win.ry]):null}}
+async function dlCog(mode){
+ const {c,u,win,mask}=await winForJob(mode,$("dlres").value=="native"),a=win.a,nd=ndOf(c,a);
+ if(mask)for(let p=0;p<a.length;p++)if(mask[p*4+3]<128)a[p]=nd;
+ const mid=(win.bb[1]+win.bb[3])/2,name=safeName(COGON+"_"+(mode=="unit"?u.lvl+"_"+u.name:"view")+"_"+mPerPx(win,mid).toFixed(0)+"m")+".tif";
+ saveBlob(tiffBytes(a,win.w,win.h,win.bb,win.rx,win.ry,nd),name);
+ return `${esc(name)}: ${win.w}x${win.h} px, ~${mPerPx(win,mid).toFixed(0)} m/px, EPSG:4326, nodata ${nd}${mask?", outside the outline set to nodata":""}`}
+async function cogStats(){
+ const out=$("dlout");out.textContent="reading ...";
+ try{if(!COGON)throw new Error("tick a GHLC layer first");
+  const {c,u,win,mask}=await winForJob("unit",true),a=win.a,ha=new Float64Array(65536);let tot=0;
+  for(let r=0;r<win.h;r++){const lat=win.bb[3]-(r+.5)*win.ry,A=mPerPx(win,lat)*win.ry*110574/1e4;
+   for(let x=0;x<win.w;x++){const p=r*win.w+x;if(mask&&mask[p*4+3]<128)continue;const v=a[p];if(v===c.nd||v===0)continue;ha[v&65535]+=A;tot+=A}}
+  const rows=[];for(let v=0;v<65536;v++)if(ha[v])rows.push([v,ha[v]]);rows.sort((p,q)=>q[1]-p[1]);
+  const lab=v=>{const e=c.list[c.ent[v]];return e&&e.l?e.l:"class "+v},csv="class_value,class_label,area_ha,share_pct\n"+rows.map(([v,h])=>`${v},"${lab(v).replace(/"/g,'""')}",${h.toFixed(2)},${(100*h/tot).toFixed(2)}`).join("\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  out.innerHTML=`<b>${esc(u.lvl)}: ${esc(u.name)}</b> &middot; ${esc(c.name)} &middot; ~${mPerPx(win,(win.bb[1]+win.bb[3])/2).toFixed(0)} m pixels &middot; ${tot.toFixed(0)} ha classed<table>`+rows.slice(0,20).map(([v,h])=>`<tr><td>${esc(lab(v))} <span class="tag">${v}</span></td><td>${h.toFixed(1)} ha</td><td>${(100*h/tot).toFixed(1)}%</td></tr>`).join("")+`</table><a href="${url}" download="${esc(safeName(COGON+"_"+u.lvl+"_"+u.name))}_class_areas.csv">CSV, all classes</a>`}
+ catch(e){console.error(e);out.textContent="Failed: "+e.message}}
+
+// ---- WMS layers: GeoTIFF request links (the server draws; no CORS needed because the browser just opens the link)
+function wmsLinks(mode){
+ const u=dlUnit();if(mode=="unit"&&!u)return [];
+ const vb=map.getBounds(),bb=mode=="unit"?u.bbox:[vb.getWest(),vb.getSouth(),vb.getEast(),vb.getNorth()],
+  x0=mx(bb[0]),x1=mx(bb[2]),y0=my(bb[1]),y1=my(bb[3]),upp=78271.517/Math.pow(2,map.getZoom()),nat=$("dlres").value=="native";
+ let W=Math.round((x1-x0)/upp),H=Math.round((y1-y0)/upp);const f=Math.min(1,4096/Math.max(W,H,1));if(nat){const g=4096/Math.max(x1-x0,y1-y0);W=Math.round((x1-x0)*g);H=Math.round((y1-y0)*g)}else{W=Math.round(W*f);H=Math.round(H*f)}
+ W=Math.max(64,W);H=Math.max(64,H);
+ return [...ACTIVE].map(([k,a])=>{const q=gm(a.v13).replace(/format=image(?:\/|%2F)png/i,"format=image/geotiff"),
+  url=a.single+(a.single.includes("?")?"&":"?")+q+`&width=${W}&height=${H}&layers=${encodeURIComponent(a.layers)}&bbox=${x0},${y0},${x1},${y1}`;
+  return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(k.split(":").slice(-1)[0])}: GeoTIFF ${W}x${H} (EPSG:3857)</a>`})}
+async function doDl(mode){
+ const out=$("dlout");out.innerHTML="";const lines=[];
+ if(COGON){try{lines.push(await dlCog(mode))}catch(e){console.error(e);lines.push("COG download failed: "+esc(e.message))}}
+ const w=wmsLinks(mode);if(w.length)lines.push("<b>WMS layers</b> (bounding box of the "+(mode=="unit"?"unit":"view")+"; the server must support image/geotiff, outline clip not applied):",...w);
+ if(!lines.length)lines.push("Tick a GHLC (COG) or WMS layer first. Imagery basemaps are not offered for download (provider terms).");
+ out.innerHTML=lines.map(l=>`<div>${l}</div>`).join("")}
+function updDl(){const u=dlUnit(),b=$("dlu");b.textContent=u?"Unit: "+u.lvl+" "+u.name:"Unit (pick one above)";b.disabled=!u;$("dst").disabled=!u}
+$("dlv").onclick=()=>doDl("view");$("dlu").onclick=()=>doDl("unit");$("dst").onclick=cogStats;$("dlclip").onchange=()=>{const v=$("dlclip").value,u=clipU();if(u&&v!="auto")map.fitBounds(u.bbox,{padding:30});updDl();cogRefresh()};
+map.on("moveend",cogRefresh);
+
 map.on("load",load);
 </script></body></html>
