@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VEDIKA v0.20 - All-India</title>
+<title>VEDIKA v0.21 - All-India</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
@@ -27,6 +27,7 @@ label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;pa
 #tree{max-height:64vh;overflow:auto;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 8px}
 @media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55vh 1fr}aside{border-left:0;border-top:1px solid var(--line)}}
 #dl button{font:inherit;margin:2px 4px 2px 0;padding:2px 6px}#dl label{display:block;margin:3px 0}#dlout a{display:block;word-break:break-all;margin:2px 0}#dlout table{margin-top:4px}
+#tip{position:absolute;z-index:3;display:none;pointer-events:none;white-space:nowrap;font-size:12px;background:rgba(255,255,255,.95);color:#1c2530;border:1px solid #9aa7b2;border-radius:4px;padding:2px 7px;box-shadow:0 1px 4px rgba(0,0,0,.25)}#tip span{color:#5b6773;font-size:11px;margin-left:6px}
 </style></head><body>
 <div id="map"></div>
 <aside>
@@ -513,5 +514,19 @@ function updDl(){const u=dlUnit(),b=$("dlu");b.textContent=u?"Unit: "+u.lvl+" "+
 $("dlv").onclick=()=>doDl("view");$("dlu").onclick=()=>doDl("unit");$("dst").onclick=cogStats;$("dlclip").onchange=()=>{const v=$("dlclip").value,u=clipU();if(u&&v!="auto")map.fitBounds(u.bbox,{padding:30});updDl();cogRefresh()};
 map.on("moveend",cogRefresh);
 
+// ---- hover tooltip: name of the state / district / block / village under the pointer
+const TIP=document.createElement("div");TIP.id="tip";map.getContainer().appendChild(TIP);
+const TIPS={"vill-fill":["Village",p=>vname(p)||"(unnamed)"],"blk-fill":["Block",p=>data.bn[p.b]],"dist-fill":["District",p=>data.dn[p.d]],"state-fill":["State / UT",p=>STATES[p.code]&&STATES[p.code][0]]};
+const hideTip=()=>{TIP.style.display="none"};
+map.on("mousemove",e=>{
+ const layers=Object.keys(TIPS).filter(l=>map.getLayer(l)&&map.getLayoutProperty(l,"visibility")!="none");
+ const f=layers.length&&map.queryRenderedFeatures(e.point,{layers})[0];
+ const t=f&&TIPS[f.layer.id],n=t&&t[1](f.properties);
+ if(!n)return hideTip();
+ TIP.innerHTML=`<b>${esc(n)}</b><span>${t[0]}</span>`;TIP.style.display="block";
+ const c=map.getContainer(),x=e.point.x+14,y=e.point.y+14;
+ TIP.style.left=(x+TIP.offsetWidth>c.clientWidth?e.point.x-TIP.offsetWidth-10:x)+"px";
+ TIP.style.top=(y+TIP.offsetHeight>c.clientHeight?e.point.y-TIP.offsetHeight-10:y)+"px"});
+map.on("mouseout",hideTip);map.on("movestart",hideTip);
 map.on("load",load);
 </script></body></html>
