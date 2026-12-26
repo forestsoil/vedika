@@ -41,6 +41,15 @@ label.sel{display:block;margin:3px 0}label.sel select{width:100%;font:inherit;pa
 <label class="m sel">Village <select id="sv" disabled></select></label>
 <select id="bm" hidden></select>
 <div class="m">Layer opacity <input type="range" id="op" min="10" max="100" value="75"></div>
+<details id="ved"><summary class="m"><b>ISRO VEDAS (RIDAM) datasets</b> <span id="vcount"></span></summary>
+<input id="vq" placeholder="filter dataset id (e.g. T5S1, T3)" style="width:100%;margin:4px 0;font:inherit;padding:3px 6px">
+<label class="m sel">Dataset <select id="vds"></select></label>
+<div class="m" id="vinfo"></div>
+<div class="m">From <input type="date" id="vfrom"> to <input type="date" id="vto"></div>
+<div class="m">Bands R/G/B <input type="number" id="vr" value="1" min="1" style="width:46px"> <input type="number" id="vg" value="2" min="1" style="width:46px"> <input type="number" id="vb" value="3" min="1" style="width:46px"> <button id="vgray" type="button">single band</button></div>
+<div class="m">Stretch min <input type="number" id="vmin" value="0" style="width:60px"> max <input type="number" id="vmax" value="255" style="width:60px"></div>
+<label class="m"><input type="checkbox" id="von"> show on map (re-ticks on change; clipped to village when one is selected)</label>
+</details>
 <div id="lstat" style="margin:6px 0;padding:4px 6px;border:1px dashed var(--line)"><span class="m">Tick a layer to see its load status here.</span></div>
 <div id="dl" class="card"><b>Download rasters (GeoTIFF)</b>
 <label class="m sel">Clip land cover to <select id="dlclip"><option value="auto">deepest selected (auto)</option><option value="village">village</option><option value="block">block</option><option value="district">district</option><option value="state">state</option><option value="none">nothing (whole view)</option></select></label>
@@ -232,7 +241,7 @@ function renderStat(){const el=document.getElementById("lstat");if(!el)return;
  el.innerHTML=[...ACTIVE.keys()].map(k=>{const t=STAT["w-"+k]||"loading...",c=clipOf[k]?(STAT[clipOf[k]]||"loading..."):"-";
   return `<div class="m"><b>${esc(k.split(":").slice(-1)[0])}</b>: tiles ${esc(t)}; clip ${esc(c)}${clipUrl[k]?` <a href="${esc(clipUrl[k])}" target="_blank" rel="noopener">open request</a>`:""}</div>`}).join("")||'<span class="m">Tick a layer to see its load status here.</span>'}
 function renderLegend(){const el=document.getElementById("legend");if(!el)return;
- el.innerHTML=[...ACTIVE].map(([k,a])=>{const u=a.single+(a.single.includes("?")?"&":"?")+"service=WMS&version=1.1.1&request=GetLegendGraphic&format=image/png&width=16&height=16&legend_options=forceLabels:on&layer="+encodeURIComponent(a.layers);
+ el.innerHTML=[...ACTIVE].filter(([k,a])=>!a.vedas).map(([k,a])=>{const u=a.single+(a.single.includes("?")?"&":"?")+"service=WMS&version=1.1.1&request=GetLegendGraphic&format=image/png&width=16&height=16&legend_options=forceLabels:on&layer="+encodeURIComponent(a.layers);
   return `<details class="lg" open><summary class="m">${esc(k.split(":").slice(-1)[0])} legend</summary><img src="${esc(u)}" referrerpolicy="no-referrer" alt="" onerror="this.outerHTML='<span class=m>no legend returned</span>'"></details>`}).join("")}
 function wmsLayer(key,tileBase,layers,on,singleBase,v13){
  const sid="w-"+key;
@@ -252,7 +261,30 @@ function wms(id,on){const r=catalog.find(x=>x.id==id);
 // ---- <img> overlay mode (no CORS needed): whole-viewport image per layer + village image clipped with CSS clip-path
 const DOMIMG=new Map();let CLIPDOM=[],mvT=null,DIM=null;
 function mkImg(){const el=new Image();el.referrerPolicy="no-referrer";el.alt="";el.style.cssText="position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;pointer-events:none;visibility:hidden;opacity:"+OP;map.getCanvasContainer().appendChild(el);return el}
+const VED={endpoint:"https://vedas.sac.gov.in/ridam/wms",ds:{}};let VKEY=null;
+function vedasUrl(a,bb,W,H){const v=a.vedas,f=(c,i)=>`${c}_dataset_id:${v.ds};${c}_from_time:${v.from};${c}_to_time:${v.to};${c}_index:${i};${c}_merge_method:max;${c}_min:${v.min};${c}_max:${v.max}`;
+ const args=[f("r",v.r),f("g",v.g),f("b",v.b)].join(";");
+ return VED.endpoint+"?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true&LAYERS=T0S0M1&PROJECTION=EPSG%3A4326&CRS=EPSG%3A4326&ARGS="+encodeURIComponent(args)+`&WIDTH=${W}&HEIGHT=${H}&BBOX=${bb.s},${bb.w},${bb.n},${bb.e}`} // EPSG:4326 in WMS 1.3.0 is lat,lon; EPSG:3857 returns blank on this server
+function vedasRead(){const g=i=>+$(i).value,d=i=>$(i).value.replace(/-/g,"");return{ds:$("vds").value,from:d("vfrom"),to:d("vto"),r:g("vr"),g:g("vg"),b:g("vb"),min:g("vmin"),max:g("vmax")}}
+function vedasApply(){
+ if(VKEY){const o=DOMIMG.get(VKEY);if(o){o.el.remove();DOMIMG.delete(VKEY)}ACTIVE.delete(VKEY);delete STAT["w-"+VKEY];VKEY=null}
+ if($("von").checked&&$("vds").value){const v=vedasRead(),a={vedas:v,layers:v.ds,single:VED.endpoint,v13:true};VKEY="v:"+v.ds;
+  DOMIMG.set(VKEY,{el:mkImg(),a});ACTIVE.set(VKEY,a);loadView(VKEY)}
+ if(state.sel)clip(state.sel);renderStat();renderLegend()}
+function vedasList(){const q=$("vq").value.trim().toLowerCase(),cur=$("vds").value,by={};let n=0;
+ for(const [k,[a,b,c]] of Object.entries(VED.ds)){if(q&&!k.toLowerCase().includes(q))continue;const t=k.startsWith("Temperature_")?"Other":k.split("S")[0];(by[t]=by[t]||[]).push(`<option value="${esc(k)}">${esc(k)} (${a.slice(0,4)}-${b.slice(0,4)}, ${c} ts)</option>`);n++}
+ $("vds").innerHTML=Object.entries(by).sort().map(([t,o])=>`<optgroup label="${t}">${o.join("")}</optgroup>`).join("");
+ if(cur&&VED.ds[cur])$("vds").value=cur;$("vcount").textContent=`(${n} of ${Object.keys(VED.ds).length})`;vedasPick()}
+function vedasPick(){const d=VED.ds[$("vds").value];if(!d)return;const iso=s=>`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}`;
+ for(const i of ["vfrom","vto"]){$(i).min=iso(d[0]);$(i).max=iso(d[1]);$(i).value=iso(d[1])}
+ $("vinfo").textContent=`${d[2]} timestamps, ${iso(d[0])} to ${iso(d[1])}. Band count and value range are not published by the API: adjust bands and stretch.`}
+function vedasInit(){fetch("data/vedas_datasets.json").then(r=>r.json()).then(j=>{VED.ds=j.datasets;vedasList();
+  $("vq").oninput=vedasList;$("vds").onchange=()=>{vedasPick();vedasApply()};
+  for(const i of ["vfrom","vto","vr","vg","vb","vmin","vmax"])$(i).onchange=vedasApply;
+  $("von").onchange=vedasApply;$("vgray").onclick=()=>{$("vg").value=$("vb").value=$("vr").value;vedasApply()}})
+ .catch(e=>{console.error(e);$("vcount").textContent="(failed: "+e.message+")"})}
 function viewUrl(a){const b=map.getBounds(),c=map.getContainer(),W=Math.max(64,Math.min(2048,c.clientWidth)),H=Math.max(64,Math.min(2048,c.clientHeight));
+ if(a.vedas)return vedasUrl(a,{s:b.getSouth(),w:b.getWest(),n:b.getNorth(),e:b.getEast()},W,H);
  return a.single+(a.single.includes("?")?"&":"?")+gm(true)+`&width=${W}&height=${H}&layers=${encodeURIComponent(a.layers)}&bbox=${mx(b.getWest())},${my(b.getSouth())},${mx(b.getEast())},${my(b.getNorth())}`}
 function loadView(k){const d=DOMIMG.get(k);if(!d)return;const el=d.el;STAT["w-"+k]="loading...";
  el.onload=()=>{STAT["w-"+k]="ok";el.style.visibility="visible";renderStat()};
@@ -281,7 +313,7 @@ function clip(f){
  map.getCanvasContainer().appendChild(DIM);
  let i=0;
  for(const [k,a] of ACTIVE){const id="clip-"+(i++);
-  const url=a.single+(a.single.includes("?")?"&":"?")+gm(a.v13)+`&width=${W}&height=${H}&layers=${encodeURIComponent(a.layers)}&bbox=${x0},${y0},${x1},${y1}`;
+  const url=a.vedas?vedasUrl(a,{s,w,n,e},W,H):a.single+(a.single.includes("?")?"&":"?")+gm(a.v13)+`&width=${W}&height=${H}&layers=${encodeURIComponent(a.layers)}&bbox=${x0},${y0},${x1},${y1}`;
   clipOf[k]=id;clipUrl[k]=url;const el=mkImg();STAT[id]="loading...";
   el.onload=()=>{STAT[id]="ok";el.style.visibility="visible";renderStat()};el.onerror=()=>{STAT[id]="error: image refused or blocked";renderStat()};
   el.src=url;CLIPDOM.push({el,w,e,s,n,rings})}
@@ -501,7 +533,7 @@ function wmsLinks(mode){
   x0=mx(bb[0]),x1=mx(bb[2]),y0=my(bb[1]),y1=my(bb[3]),upp=78271.517/Math.pow(2,map.getZoom()),nat=$("dlres").value=="native";
  let W=Math.round((x1-x0)/upp),H=Math.round((y1-y0)/upp);const f=Math.min(1,4096/Math.max(W,H,1));if(nat){const g=4096/Math.max(x1-x0,y1-y0);W=Math.round((x1-x0)*g);H=Math.round((y1-y0)*g)}else{W=Math.round(W*f);H=Math.round(H*f)}
  W=Math.max(64,W);H=Math.max(64,H);
- return [...ACTIVE].map(([k,a])=>{const q=gm(a.v13).replace(/format=image(?:\/|%2F)png/i,"format=image/geotiff"),
+ return [...ACTIVE].filter(([k,a])=>!a.vedas).map(([k,a])=>{const q=gm(a.v13).replace(/format=image(?:\/|%2F)png/i,"format=image/geotiff"),
   url=a.single+(a.single.includes("?")?"&":"?")+q+`&width=${W}&height=${H}&layers=${encodeURIComponent(a.layers)}&bbox=${x0},${y0},${x1},${y1}`;
   return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(k.split(":").slice(-1)[0])}: GeoTIFF ${W}x${H} (EPSG:3857)</a>`})}
 async function doDl(mode){
@@ -528,5 +560,5 @@ map.on("mousemove",e=>{
  TIP.style.left=(x+TIP.offsetWidth>c.clientWidth?e.point.x-TIP.offsetWidth-10:x)+"px";
  TIP.style.top=(y+TIP.offsetHeight>c.clientHeight?e.point.y-TIP.offsetHeight-10:y)+"px"});
 map.on("mouseout",hideTip);map.on("movestart",hideTip);
-map.on("load",load);
+map.on("load",load);vedasInit();
 </script></body></html>
